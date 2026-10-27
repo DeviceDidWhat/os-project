@@ -23,6 +23,12 @@ sys_getpid(void)
 }
 
 uint64
+sys_crashat(void)
+{
+  return 0;
+}
+
+uint64
 sys_fork(void)
 {
   return kfork();
