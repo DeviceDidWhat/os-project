@@ -1,0 +1,38 @@
+// effect.h -- every tunable number for the effect() project lives here.
+// Change a value here, run "make clean; make", and the whole system follows.
+// Included by the kernel, mkfs and the user test program. Never hard-code
+// these numbers in the logic (handout Section 7: per-team parameters must
+// live in one place that is easy to change).
+#ifndef EFFECT_H
+#define EFFECT_H
+
+// ---- Table size --------------------------------------------------------
+#define EFFECT_NBLOCKS 1    // disk blocks reserved by mkfs for the effect table
+#define EFFECT_MAXN    1024 // largest payload accepted (bytes)
+
+// ---- Operation codes (the "op" argument of effect()) -------------------
+#define EFFECT_APPEND 1 // append n bytes of buf to the end of the file at path
+#define EFFECT_CREATE 2 // create a new empty file at path
+
+// ---- Error codes (return values of effect()) ---------------------------
+#define EFFECT_EINVAL    (-1) // bad arguments / op failed
+#define EFFECT_EFULL     (-2) // table full: NOTHING was done
+#define EFFECT_ECONFLICT (-3) // key reused with a different request
+
+// ---- Policy ------------------------------------------------------------
+#define EFFECT_RECORD_FAILURES 0 // 1 = also remember failed (<0) results
+
+// ---- One on-disk table entry -------------------------------------------
+// 16 bytes, so 64 entries fit in one 1024-byte block.
+// tag == 0 means "empty slot"; otherwise tag is a non-zero fingerprint
+// of (op, path, payload) used to detect a reused key.
+struct effent {
+  uint64 key;
+  int    result;
+  uint   tag;
+};
+
+#define EPB             (BSIZE / sizeof(struct effent)) // entries per block
+#define EFFECT_NENTRIES (EFFECT_NBLOCKS * EPB)          // total slots in table
+
+#endif
