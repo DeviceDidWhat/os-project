@@ -48,6 +48,23 @@ struct log {
 };
 struct log log;
 
+// ---- crash injection (effect project) ----
+// crashpoint = N -> panic just before the N-th "crash tick".
+// A tick happens at every log_write() call and before EVERY disk write
+// that commit() makes (log copies, commit header, home writes, clear header).
+int crashpoint = 0; // set by the crashat() syscall; 0 = disabled
+int writecount = 0; // ticks seen since crashat() armed us
+int diskwrites = 0; // total disk writes made by commit() (for cost graphs)
+
+void
+crash_tick(char *where)
+{
+  if (crashpoint && ++writecount >= crashpoint) {
+    printk("crashat: tick %d = %s\n", writecount, where);
+    panic("crashat: injected crash");
+  }
+}
+
 static void recover_from_log(void);
 static void commit();
 
@@ -76,6 +93,10 @@ install_trans(int recovering)
     struct buf *lbuf = bread(log.dev, log.start + tail + 1); // read log block
     struct buf *dbuf = bread(log.dev, log.lh.block[tail]);   // read dst
     memmove(dbuf->data, lbuf->data, BSIZE); // copy block to dst
+    if (recovering == 0) {
+      crash_tick("install_trans: before home write");
+      diskwrites++;
+    }
     bwrite(dbuf);                           // write dst to disk
     if (recovering == 0)
       bunpin(dbuf);
@@ -193,6 +214,8 @@ write_log(void)
     struct buf *to = bread(log.dev, log.start + tail + 1); // log block
     struct buf *from = bread(log.dev, log.lh.block[tail]); // cache block
     memmove(to->data, from->data, BSIZE);
+    crash_tick("write_log: before log-block write");
+    diskwrites++;
     bwrite(to); // write the log
     brelse(from);
     brelse(to);
@@ -204,9 +227,13 @@ commit()
 {
   if (log.lh.n > 0) {
     write_log();      // Write modified blocks from cache to log
+    crash_tick("write_head: before COMMIT header write");
+    diskwrites++;
     write_head();     // Write header to disk -- the real commit
     install_trans(0); // Now install writes to home locations
     log.lh.n = 0;
+    crash_tick("write_head: before CLEAR header write");
+    diskwrites++;
     write_head(); // Erase the transaction from the log
   }
 }
@@ -225,6 +252,7 @@ log_write(struct buf *b)
 {
   int i;
 
+  crash_tick("log_write (nothing on disk yet)");
   acquire(&log.lock);
   if (log.lh.n >= LOGBLOCKS)
     panic("too big a transaction");

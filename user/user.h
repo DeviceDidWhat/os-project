@@ -25,7 +25,7 @@ char *sys_sbrk(int, int);
 int pause(int);
 int uptime(void);
 int sync(void);
-int effect(uint64, int, ...);
+int effect(uint64, int, const char *, const void *, int);
 int crashat(int);
 
 // ulib.c
