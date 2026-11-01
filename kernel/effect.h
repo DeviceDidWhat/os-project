@@ -3,6 +3,8 @@
 // Included by the kernel, mkfs and the user test program. Never hard-code
 // these numbers in the logic (handout Section 7: per-team parameters must
 // live in one place that is easy to change).
+//
+// Needs uint/uint64 (types.h) and BSIZE (fs.h): include those first.
 #ifndef EFFECT_H
 #define EFFECT_H
 
