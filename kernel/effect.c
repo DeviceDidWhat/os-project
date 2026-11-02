@@ -7,9 +7,9 @@
 //     in the table INSIDE THE SAME log transaction, so a crash can never
 //     keep one without the other.
 //
-// This file so far holds the helpers that need no disk access: the global
-// lock, the slot hash and the request fingerprint. The table lookup/insert
-// and the real sys_effect come in later steps.
+// This file so far holds the global lock, the slot hash, the request
+// fingerprint and the on-disk table lookup/insert. The real sys_effect comes
+// in a later step.
 
 #include "types.h"
 #include "riscv.h"
@@ -22,6 +22,8 @@
 #include "file.h"
 #include "stat.h"
 #include "effect.h"
+
+extern struct superblock sb; // defined in fs.c; gives effectstart
 
 // One sleep-lock serialises effect() calls. That is the simplest correct
 // key_lock(): two callers with the SAME key can never both miss the table.
@@ -59,7 +61,7 @@ key_unlock(uint64 key)
 // Spread keys over the table: mix the bits (MurmurHash3 finalizer) so keys
 // that differ only in their high bits do not all land in the same slot.
 // Collisions are still possible; linear probing handles them.
-static uint __attribute__((unused))
+static uint
 slot_of(uint64 key)
 {
   key ^= key >> 33;
@@ -83,6 +85,57 @@ fingerprint(int op, char *path, char *buf, int n)
   for (i = 0; i < n; i++)
     h = (h ^ (uchar)buf[i]) * 16777619u;
   return h ? h : 1;
+}
+
+// Find `key` in the on-disk table by linear probing from slot_of(key).
+// Returns 1 if found (entry copied to *out, its slot in *slot), 0 if absent
+// (*slot = the first empty slot on the probe path, where it would go), or -1
+// if the table is full and the key is not in it. A full table is detected
+// here, before the caller does any work.
+static int __attribute__((unused))
+effect_lookup(uint64 key, uint *slot, struct effent *out)
+{
+  uint start = slot_of(key);
+  uint i, s;
+  struct buf *bp;
+  struct effent *e;
+
+  for (i = 0; i < EFFECT_NENTRIES; i++) {
+    s = (start + i) % EFFECT_NENTRIES;
+    bp = bread(ROOTDEV, sb.effectstart + s / EPB);
+    e = (struct effent *)bp->data + s % EPB;
+    if (e->tag == 0) { // empty slot: key cannot be further along the chain
+      brelse(bp);
+      *slot = s;
+      return 0;
+    }
+    if (e->key == key) {
+      *out = *e;
+      brelse(bp);
+      *slot = s;
+      return 1;
+    }
+    brelse(bp);
+  }
+  return -1;
+}
+
+// Record (key, result, tag) in `slot` (from effect_lookup). Must run inside
+// the caller's begin_op/end_op: log_write puts the table block in the same
+// transaction as the file change, so both commit or neither does.
+static void __attribute__((unused))
+effect_insert(uint slot, uint64 key, int result, uint tag)
+{
+  struct buf *bp;
+  struct effent *e;
+
+  bp = bread(ROOTDEV, sb.effectstart + slot / EPB);
+  e = (struct effent *)bp->data + slot % EPB;
+  e->key = key;
+  e->result = result;
+  e->tag = tag;
+  log_write(bp);
+  brelse(bp);
 }
 
 uint64
