@@ -6,7 +6,10 @@
 
 // Disk layout:
 // [ boot block | super block | log | inode blocks |
-//                                          free bit map | data blocks]
+//                          free bit map | effect table | data blocks]
+//
+// The effect table blocks are reserved by mkfs and marked in-use in the
+// bitmap, so balloc never hands them out as file data.
 //
 // mkfs computes the super block and builds an initial file system. The
 // super block describes the disk layout:
@@ -19,6 +22,8 @@ struct superblock {
   uint logstart;   // Block number of first log block
   uint inodestart; // Block number of first inode block
   uint bmapstart;  // Block number of first free map block
+  uint effectstart; // Block number of first effect table block
+  uint neffect;     // Number of effect table blocks
 };
 
 #define FSMAGIC 0x10203040

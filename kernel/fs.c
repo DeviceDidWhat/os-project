@@ -44,6 +44,8 @@ fsinit(int dev)
   readsb(dev, &sb);
   if (sb.magic != FSMAGIC)
     panic("invalid file system");
+  if (sb.neffect == 0)
+    panic("fsinit: no effect table (rebuild fs.img)");
   initlog(dev, &sb);
   ireclaim(dev);
 }
