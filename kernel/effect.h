@@ -24,6 +24,10 @@
 // ---- Policy ------------------------------------------------------------
 #define EFFECT_RECORD_FAILURES 0 // 1 = also remember failed (<0) results
 
+// ---- Debug knob --------------------------------------------------------
+// Used to PROVE the lock is needed (the concurrency test). Leave at 1 for hand-in.
+#define EFFECT_USE_KEYLOCK 1 // 0 = no lock (buggy on purpose)
+
 // ---- One on-disk table entry -------------------------------------------
 // 16 bytes, so 64 entries fit in one 1024-byte block.
 // tag == 0 means "empty slot"; otherwise tag is a non-zero fingerprint
