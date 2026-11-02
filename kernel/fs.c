@@ -47,6 +47,7 @@ fsinit(int dev)
   if (sb.neffect == 0)
     panic("fsinit: no effect table (rebuild fs.img)");
   initlog(dev, &sb);
+  effectinit();
   ireclaim(dev);
 }
 
