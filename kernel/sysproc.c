@@ -7,6 +7,8 @@
 #include "proc.h"
 #include "vm.h"
 
+extern int crashpoint, writecount, diskwrites;
+
 uint64
 sys_exit(void)
 {
@@ -25,7 +27,12 @@ sys_getpid(void)
 uint64
 sys_crashat(void)
 {
-  return 0;
+  int n;
+
+  argint(0, &n);
+  crashpoint = n;
+  writecount = 0;
+  return diskwrites;
 }
 
 uint64
