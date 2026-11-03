@@ -1,0 +1,7 @@
+
+xv6 kernel is booting
+
+init: starting sh
+$ effecttest full
+FULL after 64 entries: r=-2 size 64->64 replay=1
+$ qemu-system-riscv64: terminating on signal 15 from pid 12245 (timeout)

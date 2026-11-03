@@ -1,0 +1,7 @@
+
+xv6 kernel is booting
+
+init: starting sh
+$ effecttest conflict
+CONFLICT first=3 second=-3 A=1 B=0
+$ qemu-system-riscv64: terminating on signal 15 from pid 12229 (timeout)
