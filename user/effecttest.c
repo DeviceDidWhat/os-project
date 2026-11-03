@@ -4,6 +4,9 @@
 //   effecttest crash N [create]   boot 1: arm a crash at tick N, run the effect
 //   effecttest replay [create]    boot 2: replay the same effect, print the outcome
 // The harness greps the NOCRASH / REPLAY lines, so keep their wording.
+//
+// The full and edges tests consume effect-table slots, so run each on a fresh
+// disk image (copy fs.img between tests).
 #include "kernel/types.h"
 #include "kernel/stat.h"
 #include "kernel/fcntl.h"
@@ -65,8 +68,76 @@ main(int argc, char *argv[])
   int r;
 
   if (argc < 2) {
-    printf("usage: effecttest crash N [create] | replay [create]\n");
+    printf("usage: effecttest crash N [create] | replay [create] | bigkey | conflict | full | create | edges\n");
     exit(1);
+  }
+
+  if (strcmp(argv[1], "bigkey") == 0) {
+    uint64 key1 = 0x100000001ULL, key2 = 0x200000001ULL;
+    touch("bigkey.txt");
+    r = effect(key1, EFFECT_APPEND, "bigkey.txt", "X", 1);
+    int r2 = effect(key2, EFFECT_APPEND, "bigkey.txt", "X", 1);
+    printf("BIGKEY a=%d b=%d count=%d\n", r, r2, count("bigkey.txt", "X"));
+    exit(0);
+  }
+
+  if (strcmp(argv[1], "conflict") == 0) {
+    touch("conflict.txt");
+    r = effect(77, EFFECT_APPEND, "conflict.txt", "AAA", 3);
+    int r2 = effect(77, EFFECT_APPEND, "conflict.txt", "BBB", 3);
+    printf("CONFLICT first=%d second=%d A=%d B=%d\n", r, r2,
+           count("conflict.txt", "AAA"), count("conflict.txt", "BBB"));
+    exit(0);
+  }
+
+  if (strcmp(argv[1], "full") == 0) {
+    int accepted = 0, before, after, refused;
+    uint64 key = 0x600000000ULL;
+
+    touch("full.txt");
+    for (;;) {
+      r = effect(key + accepted, EFFECT_APPEND, "full.txt", "F", 1);
+      if (r == EFFECT_EFULL)
+        break;
+      accepted++;
+    }
+    before = fsize("full.txt");
+    refused = effect(key + accepted, EFFECT_APPEND, "full.txt", "F", 1);
+    after = fsize("full.txt");
+    r = effect(key, EFFECT_APPEND, "full.txt", "F", 1);
+    printf("FULL after %d entries: r=%d size %d->%d replay=%d\n",
+           accepted, refused, before, after, r);
+    exit(0);
+  }
+
+  if (strcmp(argv[1], "create") == 0) {
+    r = effect(101, EFFECT_CREATE, "create.txt", 0, 0);
+    int r2 = effect(101, EFFECT_CREATE, "create.txt", 0, 0);
+    int r3 = effect(102, EFFECT_CREATE, "create.txt", 0, 0);
+    printf("CREATE first=%d replay=%d newkey-same-name=%d\n", r, r2, r3);
+    exit(0);
+  }
+
+  if (strcmp(argv[1], "edges") == 0) {
+    touch("edges.txt");
+    r = effect(0, EFFECT_APPEND, "edges.txt", "E", 1);
+    int r2 = r;
+    r = effect(0, EFFECT_APPEND, "edges.txt", "E", 1);
+    printf("EDGES key0-first=%d key0-replay=%d count=%d\n",
+           r2, r, count("edges.txt", "E"));
+    r = effect(1, 9, "edges.txt", "E", 1);
+    printf("EDGES bad-op=%d\n", r);
+    r = effect(2, EFFECT_APPEND, "edges.txt", "E", -1);
+    printf("EDGES negative-n=%d\n", r);
+    r = effect(3, EFFECT_APPEND, "edges.txt", "E", EFFECT_MAXN + 1);
+    printf("EDGES large-n=%d\n", r);
+    r = effect(4, EFFECT_APPEND, "edges.txt", (char *)0xFFFFFFFF0ULL, 1);
+    printf("EDGES bad-buf=%d\n", r);
+    r = effect(5, EFFECT_APPEND, (char *)0xFFFFFFFF0ULL, "E", 1);
+    printf("EDGES bad-path=%d\n", r);
+    r = effect(6, EFFECT_APPEND, "/", "E", 1);
+    printf("EDGES directory=%d\n", r);
+    exit(0);
   }
 
   if (strcmp(argv[1], "crash") == 0) { // boot 1 of a crash run
@@ -101,6 +172,6 @@ main(int argc, char *argv[])
     exit(0);
   }
 
-  printf("usage: effecttest crash N [create] | replay [create]\n");
+  printf("usage: effecttest crash N [create] | replay [create] | bigkey | conflict | full | create | edges\n");
   exit(1);
 }
