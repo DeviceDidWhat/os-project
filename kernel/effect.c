@@ -7,9 +7,7 @@
 //     in the table INSIDE THE SAME log transaction, so a crash can never
 //     keep one without the other.
 //
-// This file so far holds the helpers that need no disk access: the global
-// lock, the slot hash and the request fingerprint. The table lookup/insert
-// and the real sys_effect come in later steps.
+// The table lookup/insert and the real sys_effect come in later steps.
 
 #include "types.h"
 #include "riscv.h"
@@ -36,9 +34,6 @@ effectinit(void)
   if (sizeof(struct effent) != 16)
     panic("effectinit: struct effent must be 16 bytes");
 }
-
-// The helpers below are not called yet (sys_effect is still a stub), so they
-// carry `unused` to satisfy -Werror. Remove it when they get their callers.
 
 // Take/release the lock around lookup + work + insert. `key` is unused with a
 // single global lock; it keeps the signature ready for per-key locking.
@@ -83,6 +78,68 @@ fingerprint(int op, char *path, char *buf, int n)
   for (i = 0; i < n; i++)
     h = (h ^ (uchar)buf[i]) * 16777619u;
   return h ? h : 1;
+}
+
+static int __attribute__((unused))
+do_append(char *path, char *kbuf, int n)
+{
+  struct inode *ip;
+  int written;
+
+  if ((ip = namei(path)) == 0)
+    return EFFECT_EINVAL;
+
+  ilock(ip);
+  if (ip->type != T_FILE) {
+    iunlockput(ip);
+    return EFFECT_EINVAL;
+  }
+
+  written = writei(ip, 0, (uint64)kbuf, ip->size, n);
+  iunlockput(ip);
+  return written;
+}
+
+static int __attribute__((unused))
+do_create(char *path)
+{
+  char name[DIRSIZ];
+  struct inode *dp, *ip;
+
+  if ((dp = nameiparent(path, name)) == 0)
+    return EFFECT_EINVAL;
+
+  ilock(dp);
+  if (dp->type != T_DIR || dp->nlink == 0) {
+    iunlockput(dp);
+    return EFFECT_EINVAL;
+  }
+
+  if ((ip = dirlookup(dp, name, 0)) != 0) {
+    iput(ip);
+    iunlockput(dp);
+    return EFFECT_EINVAL;
+  }
+
+  if ((ip = ialloc(dp->dev, T_FILE)) == 0) {
+    iunlockput(dp);
+    return EFFECT_EINVAL;
+  }
+
+  ilock(ip);
+  ip->nlink = 1;
+  iupdate(ip);
+  if (dirlink(dp, name, ip->inum) < 0) {
+    ip->nlink = 0;
+    iupdate(ip);
+    iunlockput(ip);
+    iunlockput(dp);
+    return EFFECT_EINVAL;
+  }
+
+  iunlockput(ip);
+  iunlockput(dp);
+  return 0;
 }
 
 uint64
