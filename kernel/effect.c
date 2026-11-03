@@ -7,9 +7,9 @@
 //     in the table INSIDE THE SAME log transaction, so a crash can never
 //     keep one without the other.
 //
-// This file so far holds the global lock, the slot hash, the request
-// fingerprint, the on-disk table lookup/insert and the two file operations
-// (do_append, do_create). The real sys_effect comes in a later step.
+// The file holds the global lock, the slot hash, the request fingerprint, the
+// on-disk table lookup/insert, the two file operations (do_append,
+// do_create) and sys_effect, which ties them together.
 
 #include "types.h"
 #include "riscv.h"
@@ -41,14 +41,14 @@ effectinit(void)
 
 // Take/release the lock around lookup + work + insert. `key` is unused with a
 // single global lock; it keeps the signature ready for per-key locking.
-static void __attribute__((unused))
+static void
 key_lock(uint64 key)
 {
   if (EFFECT_USE_KEYLOCK)
     acquiresleep(&effectlock);
 }
 
-static void __attribute__((unused))
+static void
 key_unlock(uint64 key)
 {
   if (EFFECT_USE_KEYLOCK)
@@ -69,7 +69,7 @@ slot_of(uint64 key)
 
 // 32-bit FNV-1a fingerprint of the request (op, path, payload). Never 0,
 // because tag == 0 marks an empty table slot.
-static uint __attribute__((unused))
+static uint
 fingerprint(int op, char *path, char *buf, int n)
 {
   uint h = 2166136261u;
@@ -89,7 +89,7 @@ fingerprint(int op, char *path, char *buf, int n)
 // (*slot = the first empty slot on the probe path, where it would go), or -1
 // if the table is full and the key is not in it. A full table is detected
 // here, before the caller does any work.
-static int __attribute__((unused))
+static int
 effect_lookup(uint64 key, uint *slot, struct effent *out)
 {
   uint start = slot_of(key);
@@ -120,7 +120,7 @@ effect_lookup(uint64 key, uint *slot, struct effent *out)
 // Record (key, result, tag) in `slot` (from effect_lookup). Must run inside
 // the caller's begin_op/end_op: log_write puts the table block in the same
 // transaction as the file change, so both commit or neither does.
-static void __attribute__((unused))
+static void
 effect_insert(uint slot, uint64 key, int result, uint tag)
 {
   struct buf *bp;
@@ -139,7 +139,7 @@ effect_insert(uint slot, uint64 key, int result, uint tag)
 // file. Runs inside the caller's begin_op/end_op: it never opens a
 // transaction of its own and never calls filewrite (which splits big writes
 // into separate transactions and would break all-or-nothing).
-static int __attribute__((unused))
+static int
 do_append(char *path, char *kbuf, int n)
 {
   struct inode *ip;
@@ -163,7 +163,7 @@ do_append(char *path, char *kbuf, int n)
 // CREATE an empty regular file; fails if the name already exists. Also runs
 // inside the caller's transaction. sysfile.c's create() is static, so the
 // part we need is rebuilt from the exported inode/directory functions.
-static int __attribute__((unused))
+static int
 do_create(char *path)
 {
   char name[DIRSIZ];
@@ -205,8 +205,67 @@ do_create(char *path)
   return 0;
 }
 
+// effect(key, op, path, buf, n)  -- see the header comment above.
+// Returns the effect's result (APPEND: bytes written, CREATE: 0), the stored
+// result on a replay, or EFFECT_EINVAL / EFFECT_EFULL / EFFECT_ECONFLICT.
 uint64
 sys_effect(void)
 {
-  return 42;
+  uint64 key, ubuf;
+  int op, n, res, i;
+  char path[MAXPATH];
+  char *kbuf;
+  struct effent e;
+  uint slot, tag;
+
+  // 64-bit key: argaddr, NEVER argint (argint keeps only 32 bits).
+  argaddr(0, &key);
+  argint(1, &op);
+  if (argstr(2, path, MAXPATH) < 0)
+    return EFFECT_EINVAL;
+  argaddr(3, &ubuf);
+  argint(4, &n);
+
+  // Validate before any transaction: a bad request must change nothing.
+  if (op == EFFECT_CREATE)
+    n = 0;
+  else if (op != EFFECT_APPEND || n < 0 || n > EFFECT_MAXN)
+    return EFFECT_EINVAL;
+
+  // Copy the payload into the kernel BEFORE starting the transaction: a bad
+  // user pointer must fail here, not half-way through the effect.
+  if ((kbuf = kalloc()) == 0)
+    return EFFECT_EINVAL;
+  if (n > 0 && either_copyin(kbuf, 1, ubuf, n) < 0) {
+    kfree(kbuf);
+    return EFFECT_EINVAL;
+  }
+  tag = fingerprint(op, path, kbuf, n);
+
+  key_lock(key);
+  begin_op(); // ONE transaction for the file change and the key record
+
+  i = effect_lookup(key, &slot, &e);
+  if (i == 1) { // already completed: replay
+    res = (e.tag == tag) ? e.result : EFFECT_ECONFLICT;
+  } else if (i < 0) { // table full: refuse BEFORE doing any work
+    res = EFFECT_EFULL;
+  } else {
+    for (int y = 0; y < EFFECT_RACE_YIELDS; y++)
+      yield(); // debug only: widen the lookup-to-insert window
+    if (op == EFFECT_APPEND)
+      res = do_append(path, kbuf, n); // the effect itself
+    else
+      res = do_create(path);
+    if (res >= 0 || EFFECT_RECORD_FAILURES)
+      effect_insert(slot, key, res, tag); // and the record of it
+  }
+
+  end_op(); // both become durable here, or neither does
+  key_unlock(key);
+  kfree(kbuf);
+  // Simulated crash AFTER the effect is durable but BEFORE the caller sees
+  // the reply: the original "lost reply" story.
+  crash_tick("after end_op: done, but reply lost");
+  return res;
 }
