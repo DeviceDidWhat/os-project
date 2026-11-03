@@ -66,3 +66,56 @@ two boots: that would replace the crashed disk with a pristine one and
 make every crash point pass for the wrong reason. Waits are set by
 BOOT_WAIT and CMD_WAIT (seconds) at the top of the script; USE_EXPECT=1
 waits for the shell prompt instead, if expect is installed.
+
+NEGATIVE CONTROLS, RACE TEST AND GDB SESSION (effect project)
+
+"All tests pass" means little until the same tests are seen failing on
+a deliberately broken build, so three broken versions are kept behind
+knobs in kernel/effect.h. Hand-in values are EFFECT_USE_KEYLOCK 1,
+EFFECT_SPLIT_TXN 0, EFFECT_RACE_YIELDS 0 and RECOVERY_CRASH_AT 0; after
+changing one, rebuild with "make clean && make".
+
+1. Split transaction (EFFECT_SPLIT_TXN 1). sys_effect calls end_op();
+   begin_op(); between the file change and effect_insert, so the two
+   are no longer one transaction. "LOGTAG=split ./crashtest.sh append"
+   then finds 18 crash points instead of 16 and fails 7 of them: at
+   points 9-15 the first transaction (the append) is already durable
+   but the key record is not, so the replay appends a second copy and
+   boot 2 reports count=2. Logs: crashlogs/append_split/ (11/18 PASS).
+   LOGTAG adds a suffix to the log directory so a broken build never
+   overwrites the real logs.
+
+2. Crash during recovery (RECOVERY_CRASH_AT N). install_trans panics
+   before the Nth recovery write while replaying the log at boot. The
+   constant is compile-time, so a second kernel is built for boot 2:
+     make clean && make RECOVERY_CRASH_AT=2 kernel/kernel
+     cp kernel/kernel kernel/kernel.reccrash
+     make clean && make
+   "./crashtest.sh recovery" crashes boot 1 at tick 12 (committed,
+   partly installed), boots kernel.reccrash (recovers 2 blocks, then
+   panics) and boots the normal kernel, which recovers all 4 blocks
+   again; the replay shows count=1. Logs: crashlogs/recovery/. This
+   covers limitation #10 of the guide: recovery can be repeated.
+
+3. Lock off (EFFECT_USE_KEYLOCK 0). "effecttest race" forks 4 processes
+   that call effect() with the same key at the same time and prints
+   RACE count=<n>. ./racetest.sh boots a fresh image with -smp 3 for
+   every run (the race needs real parallelism) and prints every count,
+   not the best one. Results on this machine, 12 runs each:
+     racelogs/lockon          count=1 x12
+     racelogs/lockoff_yield3  count=3 x12  (EFFECT_RACE_YIELDS 3)
+     racelogs/lockoff_yield0  count=3 x12  (no yields: still fails here)
+   Without the lock three children miss the table before the first
+   insert lands; the fourth sees the record and replays.
+
+4. GDB session (gdb_session.log, see JOURNAL.md). QEMU was started
+   with the make qemu-gdb options (-smp 2 -S -gdb tcp::PORT) and
+   gdb-multiarch kernel/kernel attached with "set logging file
+   gdb_session.log", "set logging enabled on", "break do_append"; then
+   "effecttest race" was typed at the xv6 prompt. With the lock off
+   the log shows three do_append hits with key 0xabcd from three pids,
+   "info threads" with both CPUs inside sys_effect, and "bt" through
+   syscall; with the lock on, do_append is reached once. If gdb refuses
+   the repository's .gdbinit, add "add-auto-load-safe-path <repo>" to
+   ~/.gdbinit; the recorded session passed the same commands with
+   -ex/-x instead of .gdbinit.

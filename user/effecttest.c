@@ -3,6 +3,7 @@
 // Sub-commands used by the crash harness (crashtest.sh):
 //   effecttest crash N [create]   boot 1: arm a crash at tick N, run the effect
 //   effecttest replay [create]    boot 2: replay the same effect, print the outcome
+//   effecttest race               4 processes, one key: prints RACE count=<n>
 // The harness greps the NOCRASH / REPLAY lines, so keep their wording.
 //
 // The full and edges tests consume effect-table slots, so run each on a fresh
@@ -68,7 +69,7 @@ main(int argc, char *argv[])
   int r;
 
   if (argc < 2) {
-    printf("usage: effecttest crash N [create] | replay [create] | bigkey | conflict | full | create | edges\n");
+    printf("usage: effecttest crash N [create] | replay [create] | race | bigkey | conflict | full | create | edges\n");
     exit(1);
   }
 
@@ -176,6 +177,27 @@ main(int argc, char *argv[])
     exit(0);
   }
 
-  printf("usage: effecttest crash N [create] | replay [create] | bigkey | conflict | full | create | edges\n");
+  if (strcmp(argv[1], "race") == 0) { // same key from 4 processes at once
+    int i, pid;
+
+    touch("race.txt"); // setup commits before any child starts
+    for (i = 0; i < 4; i++) {
+      pid = fork();
+      if (pid < 0) {
+        printf("RACE fork failed\n");
+        exit(1);
+      }
+      if (pid == 0) {
+        effect(0xABCDULL, EFFECT_APPEND, "race.txt", "X", 1);
+        exit(0);
+      }
+    }
+    for (i = 0; i < 4; i++)
+      wait(0);
+    printf("RACE count=%d\n", count("race.txt", "X")); // exactly-once: 1
+    exit(0);
+  }
+
+  printf("usage: effecttest crash N [create] | replay [create] | race | bigkey | conflict | full | create | edges\n");
   exit(1);
 }

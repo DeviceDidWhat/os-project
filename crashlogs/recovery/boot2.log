@@ -1,0 +1,7 @@
+
+xv6 kernel is booting
+
+recovering tail 0 dst 46
+recovering tail 1 dst 1114
+recovery crash: before recovery write 2
+panic: recovery crash: injected crash

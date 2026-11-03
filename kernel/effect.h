@@ -28,7 +28,15 @@
 // Used to PROVE the lock is needed (the concurrency test). Leave at 1 and 0
 // for hand-in.
 #define EFFECT_USE_KEYLOCK 1 // 0 = no lock (buggy on purpose)
+#define EFFECT_SPLIT_TXN   0 // 1 = end_op/begin_op between work and insert (buggy on purpose)
 #define EFFECT_RACE_YIELDS 0 // >0 = yield() this many times between lookup and work
+
+// Crash during log recovery (limitation #10): panic in install_trans before
+// the Nth recovery write. 0 = off. Compile-time only; `make RECOVERY_CRASH_AT=N`
+// overrides it so a second kernel can be built without editing this file.
+#ifndef RECOVERY_CRASH_AT
+#define RECOVERY_CRASH_AT 0
+#endif
 
 // ---- One on-disk table entry -------------------------------------------
 // 16 bytes, so 64 entries fit in one 1024-byte block.
