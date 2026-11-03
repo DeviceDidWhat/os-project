@@ -1,0 +1,7 @@
+
+xv6 kernel is booting
+
+init: starting sh
+$ effecttest crash 10 create
+crashat: tick 10 = write_head: before COMMIT header write
+panic: crashat: injected crash

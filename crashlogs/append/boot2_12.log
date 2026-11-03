@@ -1,0 +1,11 @@
+
+xv6 kernel is booting
+
+recovering tail 0 dst 46
+recovering tail 1 dst 1104
+recovering tail 2 dst 34
+recovering tail 3 dst 47
+init: starting sh
+$ effecttest replay
+REPLAY r=6 count=1
+$ 

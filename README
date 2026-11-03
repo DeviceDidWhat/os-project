@@ -46,3 +46,23 @@ You will need a RISC-V "newlib" tool chain from
 https://github.com/riscv/riscv-gnu-toolchain, and qemu compiled for
 riscv64-softmmu.  Once they are installed, and in your shell
 search path, you can run "make qemu".
+
+CRASH TEST HARNESS (effect project)
+
+crashtest.sh [append|create] checks that effect() is exactly-once across
+power cuts. For each crash point N it copies fs.img to run.img, boots xv6
+and runs "effecttest crash N", which arms a panic at the N-th log tick and
+performs the effect; the panic is the power cut (xv6 spins after a panic,
+so QEMU is killed by timeout). It then reboots on the same run.img and
+runs "effecttest replay", which repeats the request and reports what is
+on disk. APPEND passes when the payload is present exactly once; CREATE
+passes when effect() returns 0 and the file exists. It stops when boot 1
+prints NOCRASH (N is past the last tick) and prints a summary line; the
+raw console logs are kept in crashlogs/<op>/ and are committed as evidence.
+
+Run "make fs.img" once before the script. The script runs QEMU directly,
+never through make, because "make qemu" may rebuild fs.img between the
+two boots: that would replace the crashed disk with a pristine one and
+make every crash point pass for the wrong reason. Waits are set by
+BOOT_WAIT and CMD_WAIT (seconds) at the top of the script; USE_EXPECT=1
+waits for the shell prompt instead, if expect is installed.

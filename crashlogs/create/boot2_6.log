@@ -1,0 +1,7 @@
+
+xv6 kernel is booting
+
+init: starting sh
+$ effecttest replay create
+REPLAY r=0 exists=1
+$ 
