@@ -1,0 +1,7 @@
+
+xv6 kernel is booting
+
+init: starting sh
+$ effecttest crash 13
+crashat: tick 13 = install_trans: before home write
+panic: crashat: injected crash

@@ -1,0 +1,7 @@
+
+xv6 kernel is booting
+
+init: starting sh
+$ effecttest crash 1 create
+crashat: tick 1 = log_write (nothing on disk yet)
+panic: crashat: injected crash
