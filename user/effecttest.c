@@ -99,6 +99,10 @@ main(int argc, char *argv[])
       r = effect(key + accepted, EFFECT_APPEND, "full.txt", "F", 1);
       if (r == EFFECT_EFULL)
         break;
+      if (r < 0) { // some other failure: do not loop forever
+        printf("FULL unexpected r=%d after %d entries\n", r, accepted);
+        exit(1);
+      }
       accepted++;
     }
     before = fsize("full.txt");

@@ -1,0 +1,13 @@
+
+xv6 kernel is booting
+
+init: starting sh
+$ effecttest edges
+EDGES key0-first=1 key0-replay=1 count=1
+EDGES bad-op=-1
+EDGES negative-n=-1
+EDGES large-n=-1
+EDGES bad-buf=-1
+EDGES bad-path=-1
+EDGES directory=-1
+$ qemu-system-riscv64: terminating on signal 15 from pid 12280 (timeout)
