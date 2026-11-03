@@ -8,8 +8,8 @@
 //     keep one without the other.
 //
 // This file so far holds the global lock, the slot hash, the request
-// fingerprint and the on-disk table lookup/insert. The real sys_effect comes
-// in a later step.
+// fingerprint, the on-disk table lookup/insert and the two file operations
+// (do_append, do_create). The real sys_effect comes in a later step.
 
 #include "types.h"
 #include "riscv.h"
@@ -133,6 +133,76 @@ effect_insert(uint slot, uint64 key, int result, uint tag)
   e->tag = tag;
   log_write(bp);
   brelse(bp);
+}
+
+// APPEND n bytes from kernel buffer kbuf to the end of an existing regular
+// file. Runs inside the caller's begin_op/end_op: it never opens a
+// transaction of its own and never calls filewrite (which splits big writes
+// into separate transactions and would break all-or-nothing).
+static int __attribute__((unused))
+do_append(char *path, char *kbuf, int n)
+{
+  struct inode *ip;
+  int written;
+
+  if ((ip = namei(path)) == 0)
+    return EFFECT_EINVAL;
+
+  ilock(ip);
+  if (ip->type != T_FILE) {
+    iunlockput(ip);
+    return EFFECT_EINVAL;
+  }
+
+  // 0 = the source address is a kernel address (kbuf), not a user one.
+  written = writei(ip, 0, (uint64)kbuf, ip->size, n);
+  iunlockput(ip);
+  return written;
+}
+
+// CREATE an empty regular file; fails if the name already exists. Also runs
+// inside the caller's transaction. sysfile.c's create() is static, so the
+// part we need is rebuilt from the exported inode/directory functions.
+static int __attribute__((unused))
+do_create(char *path)
+{
+  char name[DIRSIZ];
+  struct inode *dp, *ip;
+
+  if ((dp = nameiparent(path, name)) == 0)
+    return EFFECT_EINVAL;
+
+  ilock(dp);
+  if (dp->type != T_DIR || dp->nlink == 0) {
+    iunlockput(dp);
+    return EFFECT_EINVAL;
+  }
+
+  if ((ip = dirlookup(dp, name, 0)) != 0) { // name already exists
+    iput(ip);
+    iunlockput(dp);
+    return EFFECT_EINVAL;
+  }
+
+  if ((ip = ialloc(dp->dev, T_FILE)) == 0) {
+    iunlockput(dp);
+    return EFFECT_EINVAL;
+  }
+
+  ilock(ip);
+  ip->nlink = 1;
+  iupdate(ip);
+  if (dirlink(dp, name, ip->inum) < 0) {
+    ip->nlink = 0; // undo: the inode is freed by iunlockput
+    iupdate(ip);
+    iunlockput(ip);
+    iunlockput(dp);
+    return EFFECT_EINVAL;
+  }
+
+  iunlockput(ip);
+  iunlockput(dp);
+  return 0;
 }
 
 uint64
