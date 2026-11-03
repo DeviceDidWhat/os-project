@@ -39,9 +39,6 @@ effectinit(void)
     panic("effectinit: struct effent must be 16 bytes");
 }
 
-// The helpers below are not called yet (sys_effect is still a stub), so they
-// carry `unused` to satisfy -Werror. Remove it when they get their callers.
-
 // Take/release the lock around lookup + work + insert. `key` is unused with a
 // single global lock; it keeps the signature ready for per-key locking.
 static void __attribute__((unused))
