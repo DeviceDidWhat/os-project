@@ -257,6 +257,12 @@ sys_effect(void)
       res = do_append(path, kbuf, n); // the effect itself
     else
       res = do_create(path);
+    if (EFFECT_SPLIT_TXN) {
+      // Negative control: the forbidden shortcut. The file change commits
+      // here on its own; a crash before the insert below then replays it.
+      end_op();
+      begin_op();
+    }
     if (res >= 0 || EFFECT_RECORD_FAILURES)
       effect_insert(slot, key, res, tag); // and the record of it
   }

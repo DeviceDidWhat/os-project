@@ -1,0 +1,228 @@
+====================================================================
+GDB session 1: lock OFF (EFFECT_USE_KEYLOCK 0, EFFECT_RACE_YIELDS 3)
+qemu-system-riscv64 -smp 2 -S -gdb tcp::26000 (same options as make qemu-gdb),
+gdb-multiarch kernel/kernel; breakpoints: effect.c:249 (after effect_lookup),
+do_append, sys_exit; 'effecttest race' typed at the xv6 prompt.
+Console output of the run: RACE count=3
+====================================================================
+warning: A handler for the OS ABI "Windows" is not built into this configuration
+of GDB.  Attempting to continue with the default riscv:rv64 settings.
+
+The target architecture is set to "riscv:rv64".
+warning: A handler for the OS ABI "Windows" is not built into this configuration
+of GDB.  Attempting to continue with the default riscv:rv64 settings.
+
+warning: No executable has been specified and target does not support
+determining executable automatically.  Try using the "file" command.
+0x0000000000001000 in ?? ()
+warning: A handler for the OS ABI "Windows" is not built into this configuration
+of GDB.  Attempting to continue with the default riscv:rv64 settings.
+
+Breakpoint 1 at 0x80002cc0: kernel/effect.c:249. (2 locations)
+Breakpoint 2 at 0x80002dbc: file kernel/effect.c, line 148.
+Breakpoint 3 at 0x800028c6: file kernel/sysproc.c, line 14.
+Num     Type           Disp Enb Address            What
+1       breakpoint     keep y   <MULTIPLE>         
+        silent
+        set $lookups = $lookups + 1
+        printf "\n-- effect_lookup returned (#%d) --\n", $lookups
+        print/x key
+        print i
+        if cpus[0].proc != 0
+          printf "CPU0 pid %d\n", cpus[0].proc->pid
+        end
+        if cpus[1].proc != 0
+          printf "CPU1 pid %d\n", cpus[1].proc->pid
+        end
+1.1                         y   0x0000000080002cc0 in sys_effect at kernel/effect.c:249
+1.2                         y   0x0000000080002d86 in sys_effect at kernel/effect.c:249
+2       breakpoint     keep y   0x0000000080002dbc in do_append at kernel/effect.c:148
+        silent
+        set $hits = $hits + 1
+        printf "\n===== do_append hit #%d =====\n", $hits
+        info threads
+        bt
+        up
+        print/x key
+        if cpus[0].proc != 0
+          printf "CPU0 pid %d\n", cpus[0].proc->pid
+        end
+        if cpus[1].proc != 0
+          printf "CPU1 pid %d\n", cpus[1].proc->pid
+        end
+3       breakpoint     keep y   0x00000000800028c6 in sys_exit at kernel/sysproc.c:14
+        silent
+        set $exits = $exits + 1
+        printf "[sys_exit #%d]\n", $exits
+        if $exits == 5
+          printf "\n===== all 5 effecttest processes exited: effect_lookup returned %d times, do_append reached %d time(s) =====\n", $lookups, $hits
+          quit
+        end
+breakpoints set; starting the machine
+
+-- effect_lookup returned (#1) --
+$1 = 0xabcd
+$2 = <optimized out>
+CPU0 pid 4
+CPU1 pid 7
+
+-- effect_lookup returned (#2) --
+$3 = 0xabcd
+$4 = <optimized out>
+CPU0 pid 5
+[Switching to thread 2 (Thread 1.2)]
+
+-- effect_lookup returned (#3) --
+$5 = 0xabcd
+$6 = <optimized out>
+CPU0 pid 4
+CPU1 pid 6
+
+===== do_append hit #1 =====
+  Id   Target Id                    Frame 
+  1    Thread 1.1 (CPU#0 [running]) intr_get () at kernel/riscv.h:327
+* 2    Thread 1.2 (CPU#1 [running]) do_append (path=0x3fffff7ec8 "race.txt", kbuf=0x87f00000 "X", '\005' <repeats 199 times>..., n=1) at kernel/effect.c:148
+#0  do_append (path=0x3fffff7ec8 "race.txt", kbuf=0x87f00000 "X", '\005' <repeats 199 times>..., n=1) at kernel/effect.c:148
+#1  sys_effect () at kernel/effect.c:257
+#2  0x000000008000289c in syscall () at kernel/syscall.c:150
+#3  0x0000000080002626 in usertrap () at kernel/trap.c:68
+#4  0x0000003ffffff09c in ?? ()
+#1  sys_effect () at kernel/effect.c:257
+257	      res = do_append(path, kbuf, n); // the effect itself
+$7 = 0xabcd
+CPU1 pid 4
+[Switching to thread 1 (Thread 1.1)]
+
+===== do_append hit #2 =====
+  Id   Target Id                    Frame 
+* 1    Thread 1.1 (CPU#0 [running]) do_append (path=0x3fffff5ec8 "race.txt", kbuf=0x87eff000 "X", '\005' <repeats 199 times>..., n=1) at kernel/effect.c:148
+  2    Thread 1.2 (CPU#1 [running]) 0x0000000080000bcc in rc_sstatus (x=<optimized out>) at kernel/riscv.h:79
+#0  do_append (path=0x3fffff5ec8 "race.txt", kbuf=0x87eff000 "X", '\005' <repeats 199 times>..., n=1) at kernel/effect.c:148
+#1  sys_effect () at kernel/effect.c:257
+#2  0x000000008000289c in syscall () at kernel/syscall.c:150
+#3  0x0000000080002626 in usertrap () at kernel/trap.c:68
+#4  0x0000003ffffff09c in ?? ()
+#1  sys_effect () at kernel/effect.c:257
+257	      res = do_append(path, kbuf, n); // the effect itself
+$8 = 0xabcd
+CPU0 pid 5
+CPU1 pid 4
+
+===== do_append hit #3 =====
+  Id   Target Id                    Frame 
+* 1    Thread 1.1 (CPU#0 [running]) do_append (path=0x3fffff3ec8 "race.txt", kbuf=0x87efe000 "X", '\005' <repeats 199 times>..., n=1) at kernel/effect.c:148
+  2    Thread 1.2 (CPU#1 [running]) intr_get () at kernel/riscv.h:327
+#0  do_append (path=0x3fffff3ec8 "race.txt", kbuf=0x87efe000 "X", '\005' <repeats 199 times>..., n=1) at kernel/effect.c:148
+#1  sys_effect () at kernel/effect.c:257
+#2  0x000000008000289c in syscall () at kernel/syscall.c:150
+#3  0x0000000080002626 in usertrap () at kernel/trap.c:68
+#4  0x0000003ffffff09c in ?? ()
+#1  sys_effect () at kernel/effect.c:257
+257	      res = do_append(path, kbuf, n); // the effect itself
+$9 = 0xabcd
+CPU0 pid 6
+CPU1 pid 4
+[sys_exit #1]
+[Switching to thread 2 (Thread 1.2)]
+[sys_exit #2]
+[Switching to thread 1 (Thread 1.1)]
+[sys_exit #3]
+
+-- effect_lookup returned (#4) --
+$10 = 0xabcd
+$11 = 1
+CPU0 pid 7
+[sys_exit #4]
+[sys_exit #5]
+
+===== all 5 effecttest processes exited: effect_lookup returned 4 times, do_append reached 3 time(s) =====
+[Inferior 1 (process 1) detached]
+
+====================================================================
+GDB session 2: lock ON (EFFECT_USE_KEYLOCK 1, EFFECT_RACE_YIELDS 0), same commands.
+Console output of the run: RACE count=1
+(In this build the effect.c:249 breakpoint resolved to one location, the
+i == 0 path, so the three replay lookups are not listed; do_append is
+reached once.)
+====================================================================
+warning: A handler for the OS ABI "Windows" is not built into this configuration
+of GDB.  Attempting to continue with the default riscv:rv64 settings.
+
+The target architecture is set to "riscv:rv64".
+warning: A handler for the OS ABI "Windows" is not built into this configuration
+of GDB.  Attempting to continue with the default riscv:rv64 settings.
+
+warning: No executable has been specified and target does not support
+determining executable automatically.  Try using the "file" command.
+0x0000000000001000 in ?? ()
+warning: A handler for the OS ABI "Windows" is not built into this configuration
+of GDB.  Attempting to continue with the default riscv:rv64 settings.
+
+Breakpoint 1 at 0x80002ccc: file kernel/effect.c, line 249.
+Breakpoint 2 at 0x80002dc8: file kernel/effect.c, line 148.
+Breakpoint 3 at 0x800028c6: file kernel/sysproc.c, line 14.
+Num     Type           Disp Enb Address            What
+1       breakpoint     keep y   0x0000000080002ccc in sys_effect at kernel/effect.c:249
+        silent
+        set $lookups = $lookups + 1
+        printf "\n-- effect_lookup returned (#%d) --\n", $lookups
+        print/x key
+        print i
+        if cpus[0].proc != 0
+          printf "CPU0 pid %d\n", cpus[0].proc->pid
+        end
+        if cpus[1].proc != 0
+          printf "CPU1 pid %d\n", cpus[1].proc->pid
+        end
+2       breakpoint     keep y   0x0000000080002dc8 in do_append at kernel/effect.c:148
+        silent
+        set $hits = $hits + 1
+        printf "\n===== do_append hit #%d =====\n", $hits
+        info threads
+        bt
+        up
+        print/x key
+        if cpus[0].proc != 0
+          printf "CPU0 pid %d\n", cpus[0].proc->pid
+        end
+        if cpus[1].proc != 0
+          printf "CPU1 pid %d\n", cpus[1].proc->pid
+        end
+3       breakpoint     keep y   0x00000000800028c6 in sys_exit at kernel/sysproc.c:14
+        silent
+        set $exits = $exits + 1
+        printf "[sys_exit #%d]\n", $exits
+        if $exits == 5
+          printf "\n===== all 5 effecttest processes exited: effect_lookup returned %d times, do_append reached %d time(s) =====\n", $lookups, $hits
+          quit
+        end
+breakpoints set; starting the machine
+
+-- effect_lookup returned (#1) --
+$1 = 0xabcd
+$2 = <optimized out>
+CPU0 pid 4
+CPU1 pid 6
+
+===== do_append hit #1 =====
+  Id   Target Id                    Frame 
+* 1    Thread 1.1 (CPU#0 [running]) do_append (path=0x3fffff7ec8 "race.txt", kbuf=0x87f00000 "X", '\005' <repeats 199 times>..., n=1) at kernel/effect.c:148
+  2    Thread 1.2 (CPU#1 [running]) 0x0000000080000bcc in rc_sstatus (x=<optimized out>) at kernel/riscv.h:79
+#0  do_append (path=0x3fffff7ec8 "race.txt", kbuf=0x87f00000 "X", '\005' <repeats 199 times>..., n=1) at kernel/effect.c:148
+#1  sys_effect () at kernel/effect.c:257
+#2  0x000000008000289c in syscall () at kernel/syscall.c:150
+#3  0x0000000080002626 in usertrap () at kernel/trap.c:68
+#4  0x0000003ffffff09c in ?? ()
+#1  sys_effect () at kernel/effect.c:257
+257	      res = do_append(path, kbuf, n); // the effect itself
+$3 = 0xabcd
+CPU0 pid 4
+CPU1 pid 6
+[sys_exit #1]
+[sys_exit #2]
+[sys_exit #3]
+[sys_exit #4]
+[sys_exit #5]
+
+===== all 5 effecttest processes exited: effect_lookup returned 1 times, do_append reached 1 time(s) =====
+[Inferior 1 (process 1) detached]

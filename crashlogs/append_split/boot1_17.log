@@ -1,0 +1,7 @@
+
+xv6 kernel is booting
+
+init: starting sh
+$ effecttest crash 17
+crashat: tick 17 = write_head: before CLEAR header write
+panic: crashat: injected crash

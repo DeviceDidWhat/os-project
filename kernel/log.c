@@ -6,6 +6,7 @@
 #include "sleeplock.h"
 #include "fs.h"
 #include "buf.h"
+#include "effect.h"
 
 // Simple logging that allows concurrent FS system calls.
 //
@@ -89,6 +90,10 @@ install_trans(int recovering)
   for (tail = 0; tail < log.lh.n; tail++) {
     if (recovering) {
       printk("recovering tail %d dst %d\n", tail, log.lh.block[tail]);
+      if (RECOVERY_CRASH_AT && tail + 1 == RECOVERY_CRASH_AT) {
+        printk("recovery crash: before recovery write %d\n", RECOVERY_CRASH_AT);
+        panic("recovery crash: injected crash");
+      }
     }
     struct buf *lbuf = bread(log.dev, log.start + tail + 1); // read log block
     struct buf *dbuf = bread(log.dev, log.lh.block[tail]);   // read dst
