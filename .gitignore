@@ -8,6 +8,8 @@ _*
 /mkfs/mkfs
 /kernel/kernel
 /kernel/kernel.reccrash
+/kernel/kernel.probe
 /user/usys.S
 .gdbinit
 TAGS
+__pycache__/

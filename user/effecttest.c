@@ -4,6 +4,10 @@
 //   effecttest crash N [create]   boot 1: arm a crash at tick N, run the effect
 //   effecttest replay [create]    boot 2: replay the same effect, print the outcome
 //   effecttest race               4 processes, one key: prints RACE count=<n>
+//   effecttest cost               disk writes: write() vs effect() vs replay
+//   effecttest probes [seed]      slots examined per absent-key lookup vs load
+//                                 (needs the kernel built with EFFECT_PROBE_LOG=1)
+//   effecttest timing             ticks for 50 writes / 50 effects / replays
 // The harness greps the NOCRASH / REPLAY lines, so keep their wording.
 //
 // The full and edges tests consume effect-table slots, so run each on a fresh
@@ -63,13 +67,32 @@ touch(char *path)
     close(fd);
 }
 
+// Disk writes commit() has made so far. crashat(0) also disarms any crash,
+// which is what we want while measuring.
+static int
+writes(void)
+{
+  return crashat(0);
+}
+
+// Payload buffer for the measurements (EFFECT_MAXN is the largest accepted).
+static char payload[EFFECT_MAXN];
+
+// Next pseudo-random 64-bit key (an LCG; the slot hash mixes the bits again).
+static uint64
+nextkey(uint64 *state)
+{
+  *state = *state * 6364136223846793005ULL + 1442695040888963407ULL;
+  return *state;
+}
+
 int
 main(int argc, char *argv[])
 {
   int r;
 
   if (argc < 2) {
-    printf("usage: effecttest crash N [create] | replay [create] | race | bigkey | conflict | full | create | edges\n");
+    printf("usage: effecttest crash N [create] | replay [create] | race | cost | probes [seed] | timing | bigkey | conflict | full | create | edges\n");
     exit(1);
   }
 
@@ -177,6 +200,126 @@ main(int argc, char *argv[])
     exit(0);
   }
 
+  if (strcmp(argv[1], "cost") == 0) { // disk writes per call (W(k) = 2k + 2)
+    static int sizes[] = {1, 64, 256, 512, 1024};
+    char pname[] = "costp0", ename[] = "coste0";
+    int i, n, w0, plain, eff, rep, fd;
+
+    memset(payload, 'C', sizeof payload);
+    // A fresh EMPTY target file each time, so every call allocates exactly
+    // one data block: k = 3 blocks (bitmap, data, inode) for a plain write,
+    // k = 4 with the table block for an effect. Creating the file is done
+    // (and committed) BEFORE the first reading, so it is not counted.
+    for (i = 0; i < sizeof sizes / sizeof sizes[0]; i++) {
+      n = sizes[i];
+      pname[5] = ename[5] = '0' + i;
+      fd = open(pname, O_CREATE | O_RDWR);
+      w0 = writes();
+      write(fd, payload, n);
+      plain = writes() - w0;
+      close(fd);
+
+      touch(ename);
+      w0 = writes();
+      effect(KEY + n, EFFECT_APPEND, ename, payload, n);
+      eff = writes() - w0;
+      w0 = writes();
+      effect(KEY + n, EFFECT_APPEND, ename, payload, n); // same key: replay
+      rep = writes() - w0;
+      printf("COST n=%d plain=%d effect=%d replay=%d\n", n, plain, eff, rep);
+    }
+
+    // Same comparison when no block is allocated (the file already holds one
+    // byte, so the next byte lands in the same data block): k = 2 and 3.
+    fd = open("costx1", O_CREATE | O_RDWR);
+    write(fd, payload, 1);
+    w0 = writes();
+    write(fd, payload, 1);
+    plain = writes() - w0;
+    close(fd);
+    touch("costx2");
+    effect(KEY + 7000, EFFECT_APPEND, "costx2", payload, 1);
+    w0 = writes();
+    effect(KEY + 7001, EFFECT_APPEND, "costx2", payload, 1);
+    eff = writes() - w0;
+    printf("COSTEXIST n=1 plain=%d effect=%d\n", plain, eff);
+
+    // A 1024-byte append that starts mid-block spans two data blocks and
+    // allocates one: k = 4 and 5.
+    fd = open("costy1", O_CREATE | O_RDWR);
+    write(fd, payload, 1);
+    w0 = writes();
+    write(fd, payload, 1024);
+    plain = writes() - w0;
+    close(fd);
+    touch("costy2");
+    effect(KEY + 7002, EFFECT_APPEND, "costy2", payload, 1);
+    w0 = writes();
+    effect(KEY + 7003, EFFECT_APPEND, "costy2", payload, 1024);
+    eff = writes() - w0;
+    printf("COSTSPAN n=1024 plain=%d effect=%d\n", plain, eff);
+    exit(0);
+  }
+
+  if (strcmp(argv[1], "probes") == 0) { // slots examined vs table load
+    // Insert random keys into the table and, every STEP entries, look up M
+    // keys that are NOT in it. Those lookups are APPENDs to a missing file:
+    // the lookup runs (and the kernel logs its probe count), the work fails,
+    // and a failure is not recorded, so the table does not change. The
+    // kernel prints one PROBE line per lookup; the parser keeps only the
+    // lines between LOAD and ENDLOAD.
+    enum { STEP = 4, M = 100 };
+    uint64 state = (argc > 2 ? atoi(argv[2]) : 1) * 0x9E3779B97F4A7C15ULL;
+    int inserted = 0, q;
+
+    touch("probe.txt");
+    for (;;) {
+      if (inserted % STEP == 0) {
+        printf("LOAD c=%d n=%d\n", inserted, (int)EFFECT_NENTRIES);
+        for (q = 0; q < M; q++)
+          effect(nextkey(&state), EFFECT_APPEND, "nofile", "x", 1);
+        printf("ENDLOAD c=%d\n", inserted);
+      }
+      if (inserted >= (int)EFFECT_NENTRIES - 2) // stop before the table is full
+        break;
+      if ((r = effect(nextkey(&state), EFFECT_APPEND, "probe.txt", "x", 1)) < 0) {
+        printf("PROBES unexpected r=%d after %d entries\n", r, inserted);
+        exit(1);
+      }
+      inserted++;
+    }
+    printf("PROBES done entries=%d\n", inserted);
+    exit(0);
+  }
+
+  if (strcmp(argv[1], "timing") == 0) { // coarse: 1 tick is a timer interrupt
+    enum { NOPS = 50, REPS = 100 };
+    uint64 state = 99;
+    uint64 keys[NOPS];
+    int i, j, t0, t1, t2, t3, fd;
+
+    for (i = 0; i < NOPS; i++)
+      keys[i] = nextkey(&state);
+    touch("timep.txt");
+    touch("timee.txt");
+    fd = open("timep.txt", O_RDWR);
+    t0 = uptime();
+    for (i = 0; i < NOPS; i++)
+      write(fd, "x", 1);
+    t1 = uptime();
+    close(fd);
+    for (i = 0; i < NOPS; i++)
+      effect(keys[i], EFFECT_APPEND, "timee.txt", "x", 1);
+    t2 = uptime();
+    for (j = 0; j < REPS; j++)
+      for (i = 0; i < NOPS; i++)
+        effect(keys[i], EFFECT_APPEND, "timee.txt", "x", 1); // replays
+    t3 = uptime();
+    printf("TIME ops=%d plain=%d effect=%d replay=%d (ticks; replay is %d x %d calls)\n",
+           NOPS, t1 - t0, t2 - t1, t3 - t2, REPS, NOPS);
+    exit(0);
+  }
+
   if (strcmp(argv[1], "race") == 0) { // same key from 4 processes at once
     int i, pid;
 
@@ -198,6 +341,6 @@ main(int argc, char *argv[])
     exit(0);
   }
 
-  printf("usage: effecttest crash N [create] | replay [create] | race | bigkey | conflict | full | create | edges\n");
+  printf("usage: effecttest crash N [create] | replay [create] | race | cost | probes [seed] | timing | bigkey | conflict | full | create | edges\n");
   exit(1);
 }

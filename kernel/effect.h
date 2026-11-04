@@ -38,6 +38,14 @@
 #define RECOVERY_CRASH_AT 0
 #endif
 
+// Measurement only: 1 = effect_lookup prints "PROBE n=<slots examined>
+// found=<1|0|-1>" for every lookup, so the probe-count graph is made from a
+// raw log. 0 for hand-in. Compile-time only: `make EFFECT_PROBE_LOG=1` builds
+// the measuring kernel (run make clean before and after).
+#ifndef EFFECT_PROBE_LOG
+#define EFFECT_PROBE_LOG 0
+#endif
+
 // ---- One on-disk table entry -------------------------------------------
 // 16 bytes, so 64 entries fit in one 1024-byte block.
 // tag == 0 means "empty slot"; otherwise tag is a non-zero fingerprint

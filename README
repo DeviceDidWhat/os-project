@@ -72,7 +72,8 @@ NEGATIVE CONTROLS, RACE TEST AND GDB SESSION (effect project)
 "All tests pass" means little until the same tests are seen failing on
 a deliberately broken build, so three broken versions are kept behind
 knobs in kernel/effect.h. Hand-in values are EFFECT_USE_KEYLOCK 1,
-EFFECT_SPLIT_TXN 0, EFFECT_RACE_YIELDS 0 and RECOVERY_CRASH_AT 0; after
+EFFECT_SPLIT_TXN 0, EFFECT_RACE_YIELDS 0, RECOVERY_CRASH_AT 0 and
+EFFECT_PROBE_LOG 0; after
 changing one, rebuild with "make clean && make".
 
 1. Split transaction (EFFECT_SPLIT_TXN 1). sys_effect calls end_op();
@@ -92,8 +93,9 @@ changing one, rebuild with "make clean && make".
      cp kernel/kernel kernel/kernel.reccrash
      make clean && make
    "./crashtest.sh recovery" crashes boot 1 at tick 12 (committed,
-   partly installed), boots kernel.reccrash (recovers 2 blocks, then
-   panics) and boots the normal kernel, which recovers all 4 blocks
+   partly installed), boots kernel.reccrash (prints two "recovering"
+   lines, installs the first block, then panics before the second
+   write) and boots the normal kernel, which recovers all 4 blocks
    again; the replay shows count=1. Logs: crashlogs/recovery/. This
    covers limitation #10 of the guide: recovery can be repeated.
 
@@ -119,3 +121,12 @@ changing one, rebuild with "make clean && make".
    the repository's .gdbinit, add "add-auto-load-safe-path <repo>" to
    ~/.gdbinit; the recorded session passed the same commands with
    -ex/-x instead of .gdbinit.
+
+MEASUREMENTS AND GRAPHS (effect project)
+
+tools/measure.sh collects raw QEMU logs into measurements/ (one CPU, a
+fresh fs.img per run): effecttest cost, timing, probes (needs the kernel
+built with EFFECT_PROBE_LOG=1: "tools/measure.sh buildprobe") and usertests
+-q. tools/make_graphs.sh regenerates graphs/*.png from those logs and from
+crashlogs/; no number in a graph is typed in by hand. The measured numbers
+next to the theory are in measurements/README.md.
