@@ -39,8 +39,9 @@ The append logs give the following real crash regions:
 
 Thus ticks 1–10 safely retry the append, while ticks 11–16 replay it without
 duplicating it. Tick 17 printed `NOCRASH r=6`. Create has the same 1–16
-boundary and replays `r=0, exists=1`. A separate recovery crash at tick 2 was
-followed by another boot and `REPLAY r=6 count=1`.
+boundary and replays `r=0, exists=1`. A separate recovery crash (the machine crashed at tick 12, then crashed
+again during recovery, before the second recovery write) was followed by a
+normal boot that re-installed all four blocks and then `REPLAY r=6 count=1`.
 
 ## Results
 
@@ -66,7 +67,7 @@ one commit header, `k` home copies, and one clear header:
 `W(3)=8`. An effect adds the table block: `W(4)=10`, so extra cost is 2.
 A replay dirties nothing: extra cost is 0. The largest supported effect uses
 about six blocks, below `MAXOPBLOCKS=10`; the 124-byte log header is below the
-512-byte block. For load factor `alpha`, unsuccessful linear probing is
+512-byte disk sector, so its write is atomic. For load factor `alpha`, unsuccessful linear probing is
 approximately `E[probes] = 1/2(1 + 1/(1-alpha)^2)`, matching measurements
 until finite-table saturation.
 

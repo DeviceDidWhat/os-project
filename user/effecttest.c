@@ -4,6 +4,8 @@
 //   effecttest crash N [create]   boot 1: arm a crash at tick N, run the effect
 //   effecttest replay [create]    boot 2: replay the same effect, print the outcome
 //   effecttest race               4 processes, one key: prints RACE count=<n>
+//   effecttest mix                effect() from 3 processes while a 4th does ordinary
+//                                 writes (run with -smp 3): prints MIX size=.. expected=..
 //   effecttest cost               disk writes: write() vs effect() vs replay
 //   effecttest probes [seed]      slots examined per absent-key lookup vs load
 //                                 (needs the kernel built with EFFECT_PROBE_LOG=1)
@@ -92,7 +94,7 @@ main(int argc, char *argv[])
   int r;
 
   if (argc < 2) {
-    printf("usage: effecttest crash N [create] | replay [create] | race | cost | probes [seed] | timing | bigkey | conflict | full | create | edges\n");
+    printf("usage: effecttest crash N [create] | replay [create] | race | mix | cost | probes [seed] | timing | bigkey | conflict | full | create | edges\n");
     exit(1);
   }
 
@@ -321,6 +323,49 @@ main(int argc, char *argv[])
     exit(0);
   }
 
+  if (strcmp(argv[1], "mix") == 0) { // effects alongside ordinary file writes
+    // Three processes append with distinct keys while a fourth does ordinary
+    // write() calls (many log transactions that share commits with ours).
+    // Nothing may panic, every effect must land once, and replaying every key
+    // afterwards must change nothing.
+    enum { KIDS = 3, PER = 12, NOISE = 40 };
+    int i, j, pid, fd, size, noise, replays_ok = 1;
+
+    touch("mix.txt");
+    touch("noise.txt");
+    memset(payload, 'N', 512);
+    for (i = 0; i <= KIDS; i++) {
+      pid = fork();
+      if (pid < 0) {
+        printf("MIX fork failed\n");
+        exit(1);
+      }
+      if (pid == 0) {
+        if (i < KIDS) {
+          for (j = 0; j < PER; j++)
+            effect(0x7000ULL + i * 100 + j, EFFECT_APPEND, "mix.txt", "k", 1);
+        } else {
+          fd = open("noise.txt", O_RDWR);
+          for (j = 0; j < NOISE; j++)
+            write(fd, payload, 512);
+          close(fd);
+        }
+        exit(0);
+      }
+    }
+    for (i = 0; i <= KIDS; i++)
+      wait(0);
+    size = fsize("mix.txt");
+    noise = fsize("noise.txt");
+    for (i = 0; i < KIDS; i++)
+      for (j = 0; j < PER; j++)
+        if (effect(0x7000ULL + i * 100 + j, EFFECT_APPEND, "mix.txt", "k", 1) != 1)
+          replays_ok = 0;
+    printf("MIX size=%d expected=%d noise=%d expected=%d replays_ok=%d size_after=%d\n",
+           size, KIDS * PER, noise, NOISE * 512, replays_ok, fsize("mix.txt"));
+    exit(0);
+  }
+
   if (strcmp(argv[1], "race") == 0) { // same key from 4 processes at once
     int i, pid;
 
@@ -342,6 +387,6 @@ main(int argc, char *argv[])
     exit(0);
   }
 
-  printf("usage: effecttest crash N [create] | replay [create] | race | cost | probes [seed] | timing | bigkey | conflict | full | create | edges\n");
+  printf("usage: effecttest crash N [create] | replay [create] | race | mix | cost | probes [seed] | timing | bigkey | conflict | full | create | edges\n");
   exit(1);
 }

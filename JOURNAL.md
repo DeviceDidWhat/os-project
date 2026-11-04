@@ -52,3 +52,29 @@ The fix is the sleep-lock that `key_lock()` holds around lookup, work and
 insert, so two callers with the same key can never both miss the table: with
 `EFFECT_USE_KEYLOCK 1` the same session shows `do_append` reached exactly
 once and `RACE count=1` (`gdb_session.log`, session 2).
+
+## `make clean` deleted the GDB session log
+
+The Makefile's `clean` rule still contained xv6's original `rm -f ... *.log ...`
+glob, which matches `gdb_session.log` in the repository root. Running
+`make clean` (which `tools/measure.sh buildprobe` does) silently removed the
+required GDB evidence file. It was restored from git and `*.log` was removed
+from that line of the `clean` rule; a following `make clean` now leaves the file.
+Lesson: evidence files must not sit where a build-clean glob can reach them.
+
+## The packaging script was not executable, and had a corrupt-archive fallback
+
+`./package.sh` failed with "Permission denied" because the file mode in git was
+644, and on a machine without `zip` or a `python` binary it fell back to GNU
+`tar -a`, which cannot write zip files and would have produced a tar file named
+`.zip`. The script is now executable and tries `zip`, then `python3`/`python`,
+then `bsdtar`, and stops with an error otherwise. Lesson: run the packaging
+script and open the archive before the day it is needed.
+
+## A bad `EFFECT_MAXN` would only have failed at run time
+
+The payload limit is a team parameter, but nothing checked it: a value above
+one page, or above what one log transaction can hold, would have shown up as a
+kernel panic ("too big a transaction") during a hidden test. Two
+`_Static_assert`s in `kernel/effect.c` now reject such a value at build time
+(`1024` and `4096` build, `8192` does not).

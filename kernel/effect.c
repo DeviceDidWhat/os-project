@@ -25,6 +25,15 @@
 
 extern struct superblock sb; // defined in fs.c; gives effectstart
 
+// Parameter guards: a bad value in effect.h must fail the build, not panic
+// at run time. The payload is copied into one kalloc() page. And one effect is
+// ONE log transaction, which may dirty at most MAXOPBLOCKS distinct blocks:
+// a payload that starts mid-block touches (MAXN-1)/BSIZE + 2 data blocks, plus
+// the bitmap, an indirect block, the inode and the effect-table block.
+_Static_assert(EFFECT_MAXN <= PGSIZE, "EFFECT_MAXN must fit in one kalloc page");
+_Static_assert((EFFECT_MAXN - 1) / BSIZE + 2 + 4 <= MAXOPBLOCKS,
+               "EFFECT_MAXN: one effect would exceed MAXOPBLOCKS blocks");
+
 // One sleep-lock serialises effect() calls. That is the simplest correct
 // key_lock(): two callers with the SAME key can never both miss the table.
 // (A sleep-lock, not a spin-lock, because we sleep on disk I/O while
@@ -259,7 +268,10 @@ sys_effect(void)
 
   i = effect_lookup(key, &slot, &e);
   if (i == 1) { // already completed: replay
-    res = (e.tag == tag) ? e.result : EFFECT_ECONFLICT;
+    if (e.tag == tag || EFFECT_CONFLICT_POLICY == 1)
+      res = e.result;
+    else
+      res = EFFECT_ECONFLICT;
   } else if (i < 0) { // table full: refuse BEFORE doing any work
     res = EFFECT_EFULL;
   } else {

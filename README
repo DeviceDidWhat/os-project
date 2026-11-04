@@ -130,3 +130,12 @@ built with EFFECT_PROBE_LOG=1: "tools/measure.sh buildprobe") and usertests
 -q. tools/make_graphs.sh regenerates graphs/*.png from those logs and from
 crashlogs/; no number in a graph is typed in by hand. The measured numbers
 next to the theory are in measurements/README.md.
+
+VERIFICATION AND HAND-IN (effect project)
+
+FINAL_VERIFICATION.md records the from-scratch checks (every effecttest
+result, the race test, usertests -q and both crash sweeps) and lists the open
+items; PACKAGING.md says how to repeat them. package.sh builds
+the submission zip (see PACKAGING.md). REPORT.md, FIGURES.md, LIMITATIONS.md,
+PARAMETER_AUDIT.md, VIVA_DRILLS.md and CONTRIBUTIONS.md are the hand-in
+documents. Parameters live in kernel/effect.h only.

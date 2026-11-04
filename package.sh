@@ -54,10 +54,11 @@ if [ ! -d "$stage" ] || [ -z "$(find "$stage" -type f -print -quit)" ]; then
 fi
 
 rm -f "$out"
+py=$(command -v python3 || command -v python || true)
 if command -v zip >/dev/null 2>&1; then
   (cd "$stage" && zip -q -r "$root/$out" .)
-elif command -v python >/dev/null 2>&1; then
-  python - "$stage" "$root/$out" <<'PY'
+elif [ -n "$py" ]; then
+  "$py" - "$stage" "$root/$out" <<'PY'
 import os
 import sys
 import zipfile
@@ -69,10 +70,11 @@ with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
             path = os.path.join(directory, filename)
             archive.write(path, os.path.relpath(path, source))
 PY
-elif command -v tar >/dev/null 2>&1; then
+elif tar --version 2>&1 | grep -qi bsdtar; then
+  # Only bsdtar can write zip; GNU tar would silently make a tar file.
   (cd "$stage" && tar -a -cf "$root/$out" .)
 else
-  echo "package.sh: neither zip nor tar is available" >&2
+  echo "package.sh: need zip, python3 or bsdtar to write a zip file" >&2
   exit 1
 fi
 echo "Created $out from baseline $baseline"

@@ -46,7 +46,9 @@ at a literal 64.
 
 ### 3. Reused key returns the old result
 
-Change the conflict branch from `EFFECT_ECONFLICT` to `e.result`. A reused key
+Set `EFFECT_CONFLICT_POLICY` to `1` in `kernel/effect.h` (the conflict rule is
+a parameter, not a line in the logic; policy 1 returns the stored result
+instead of `EFFECT_ECONFLICT`). A reused key
 with a different request then falsely reports success (or the old byte count)
 without applying the new request. The key becomes an idempotency key rather
 than a request-identity check; clients cannot detect accidental key reuse.
@@ -123,7 +125,8 @@ another member's implementation.
 8. **How is the log budget justified?**  
    Count every distinct dirty block, including bitmap, data, inode, indirect,
    and effect-table blocks. The worst supported operation must stay within
-   `MAXOPBLOCKS=10`.
+   `MAXOPBLOCKS=10`. `kernel/effect.c` also checks this at build time with two
+   `_Static_assert`s on `EFFECT_MAXN`.
 
 9. **Why can the table fill, and how are collisions handled?**  
    There is no expiry or reclamation. Linear probing searches from the hashed
@@ -136,8 +139,35 @@ another member's implementation.
 
 ## Practice status
 
-The repository records baseline crash, recovery, table-size, conflict, and
-failure-policy behavior in the report and test logs. The live edits above
-were not timed or executed in this environment because the RISC-V toolchain,
-`make`, and QEMU are unavailable; run the scratch-branch procedure before
-submission and record each member's elapsed time and mock-viva partner.
+### Reference run (2026-11-04, scratch copies, one-CPU QEMU)
+
+Every drill was applied to a scratch copy of the committed tree, built with
+`make clean`, and tested (the helper script and raw output were removed to keep
+the submission lean; the table is the record). Practise each change by hand;
+the table and the answers above are the answer key.
+
+| # | Change | Observed result | Elapsed |
+|---|---|---|---|
+| 1 | crash tick moved below `bwrite` | `./crashtest.sh append`: 16/16 PASS; recovery lines at ticks 11-15 as before; points now read "AFTER home write" | 401 s (full sweep) |
+| 2 | `EFFECT_NBLOCKS 2` | `FULL after 128 entries: r=-2 size 128->128 replay=1` | 44 s |
+| 3 | `EFFECT_CONFLICT_POLICY 1` (conflict returns the old result) | `CONFLICT first=3 second=3 A=1 B=0`: the second request is reported as success but not applied | 44 s |
+| 4 | `EFFECT_RECORD_FAILURES 1` | append to a missing file: `first=-1`; after the file is created the same key still gives `-1`, size 0: the failure is permanent | 44 s |
+| 5 | `OVERWRITE` op (offset 0) | `ov=[abcZZZ]`, replay leaves `ZZZZZZ` untouched and returns 3, a different payload with the same key gives -3 | 44 s |
+| 6 | return the offset | `first=5 replay=5 size=7`: the offset is stored and replayed, nothing is appended twice | 44 s |
+| 7 | crash during recovery | tick 12 crash, then a panic before the 2nd recovery write (2 recovery lines), then a normal boot re-installs all 4 blocks: `REPLAY r=6 count=1` | 41 s |
+
+Drill 1 note: `install_trans` only runs after the commit header is durable, so a
+tick placed after `bwrite` there is always in the "committed" regime; the
+"commit header not durable" case in the answer above applies to the earlier
+ticks. The 16/16 result confirms the answer.
+
+### Still to be recorded by the team
+
+This run shows the drills are feasible and the answers are right. It does not
+count as the members' own practice. Each member should do at least three drills
+by hand and record the name, drill number, elapsed time and mock-viva partner
+here:
+
+| Member | Drill | Time | Mock-viva partner |
+|---|---|---|---|
+| | | | |

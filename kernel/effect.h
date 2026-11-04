@@ -23,6 +23,11 @@
 
 // ---- Policy ------------------------------------------------------------
 #define EFFECT_RECORD_FAILURES 0 // 1 = also remember failed (<0) results
+// The conflict rule: what a reused key with a DIFFERENT request (other op,
+// path or payload) returns. Either way nothing is changed.
+//   0 = reject it: return EFFECT_ECONFLICT
+//   1 = answer as if it were a replay: return the first request's stored result
+#define EFFECT_CONFLICT_POLICY 0
 
 // ---- Debug knobs -------------------------------------------------------
 // Used to PROVE the lock is needed (the concurrency test). Leave at 1 and 0
