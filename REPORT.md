@@ -103,3 +103,11 @@ without requiring a test-code edit. The audit was completed against the
 available guide material and repository implementation; a complete
 page-by-page check of guide pages not present in the workspace still requires
 the team's full guide copy.
+
+## Viva preparation
+
+The team prepared live-change drills for moving the recovery crash tick,
+doubling the table, changing conflict and failure-recording policy, adding an
+operation, changing the success result, and injecting crashes during
+recovery. The ten-question script in `VIVA_DRILLS.md` is used for a mock viva
+in which each member explains another member's code.
