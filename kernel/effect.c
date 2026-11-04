@@ -84,6 +84,15 @@ fingerprint(int op, char *path, char *buf, int n)
   return h ? h : 1;
 }
 
+// Measurement only (EFFECT_PROBE_LOG): report how many table slots one lookup
+// examined. found: 1 = key found, 0 = absent, -1 = table full.
+static void
+probe_report(int probes, int found)
+{
+  if (EFFECT_PROBE_LOG)
+    printk("PROBE n=%d found=%d\n", probes, found);
+}
+
 // Find `key` in the on-disk table by linear probing from slot_of(key).
 // Returns 1 if found (entry copied to *out, its slot in *slot), 0 if absent
 // (*slot = the first empty slot on the probe path, where it would go), or -1
@@ -104,16 +113,19 @@ effect_lookup(uint64 key, uint *slot, struct effent *out)
     if (e->tag == 0) { // empty slot: key cannot be further along the chain
       brelse(bp);
       *slot = s;
+      probe_report(i + 1, 0);
       return 0;
     }
     if (e->key == key) {
       *out = *e;
       brelse(bp);
       *slot = s;
+      probe_report(i + 1, 1);
       return 1;
     }
     brelse(bp);
   }
+  probe_report(EFFECT_NENTRIES, -1);
   return -1;
 }
 

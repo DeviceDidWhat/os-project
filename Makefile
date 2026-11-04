@@ -86,6 +86,12 @@ CFLAGS += -I.
 ifdef RECOVERY_CRASH_AT
 CFLAGS += -DRECOVERY_CRASH_AT=$(RECOVERY_CRASH_AT)
 endif
+# Probe-counting kernel (effect project, measurements only): make
+# EFFECT_PROBE_LOG=1 builds a kernel whose effect_lookup prints PROBE lines.
+# Run make clean first and after, as above.
+ifdef EFFECT_PROBE_LOG
+CFLAGS += -DEFFECT_PROBE_LOG=$(EFFECT_PROBE_LOG)
+endif
 CFLAGS += $(shell $(CC) -fno-stack-protector -E -x c /dev/null >/dev/null 2>&1 && echo -fno-stack-protector)
 
 # Disable PIE when possible (for Ubuntu 16.10 toolchain)
@@ -168,7 +174,7 @@ fs.img: mkfs/mkfs README $(UPROGS)
 -include kernel/*.d user/*.d
 
 clean: 
-	rm -f *.tex *.dvi *.idx *.aux *.log *.ind *.ilg \
+	rm -f *.tex *.dvi *.idx *.aux *.ind *.ilg \
 	*/*.o */*.d */*.asm */*.sym \
 	$K/kernel fs.img \
 	mkfs/mkfs .gdbinit \

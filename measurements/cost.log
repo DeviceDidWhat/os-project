@@ -1,0 +1,13 @@
+
+xv6 kernel is booting
+
+init: starting sh
+$ effecttest cost
+COST n=1 plain=8 effect=10 replay=0
+COST n=64 plain=8 effect=10 replay=0
+COST n=256 plain=8 effect=10 replay=0
+COST n=512 plain=8 effect=10 replay=0
+COST n=1024 plain=8 effect=10 replay=0
+COSTEXIST n=1 plain=6 effect=8
+COSTSPAN n=1024 plain=10 effect=12
+$ 
