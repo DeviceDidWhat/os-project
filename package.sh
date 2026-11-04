@@ -24,6 +24,7 @@ trap cleanup EXIT
 
 include_path() {
   path=$1
+  [ "$path" = "$out" ] && return 0
   case "$path" in
     crashlogs/*|testlogs/*|racelogs/*|measurements/*|gdb_session.log)
       [ "${INCLUDE_EVIDENCE:-0}" = 1 ] || return 0
