@@ -3,7 +3,8 @@
 ## Kavya Bhanvadia
 
 Git identities: `Kavya`, `Kavya Bhanvadia`  
-Raw shortlog entries: 8 (`Kavya`) + 14 (`Kavya Bhanvadia`)
+Commits: 8 authored work commits (`Kavya`) + 14 pull-request merge commits
+(`Kavya Bhanvadia`, the account that merged the team's PRs)
 
 Highlighted work:
 
@@ -20,7 +21,8 @@ Representative commits: `bbbf20a`, `a41bfda`, `4691cd8`, `0968758`.
 ## Krish Kyada
 
 Git identities: `KrishKyada`, `Krish`  
-Raw shortlog entries: 23 (`KrishKyada`) + 2 (`Krish`)
+Commits: 12 authored commits (`KrishKyada`) + 3 pull-request merge commits
+(`Krish`, the same e-mail address as `KrishKyada`)
 
 Highlighted work:
 
@@ -38,7 +40,7 @@ Representative commits: `282688f`, `9627d7f`, `83a6c4e`.
 
 ## Maitry Gami
 
-Raw shortlog entries: 5
+Commits: 5 authored commits
 
 Highlighted work:
 
@@ -66,3 +68,16 @@ Highlighted work:
 - Helped prepare the team for the viva by reviewing the transaction boundary,
   crash-recovery behavior, locking trade-offs, table capacity, and known
   limitations.
+
+## Git authorship note
+
+`git shortlog -sne HEAD` (checked 2026-11-04) shows three authors with work
+commits: `Kavya` (8), `KrishKyada` (12) and `Maitry Gami` (5). The 17 merge
+commits are pull-request merges. No commit is authored under the name
+**Krish Dhamsaniya**. The eight documentation and packaging commits of
+2026-11-04 (`0e8f808`, `d4e985f`, `40f7b83`, `b6278c6`, `3ce0497`, `ee41fba`,
+`2d75b1e`, `b81c316`) are authored by `KrishKyada`. The work credited to Krish
+Dhamsaniya above is review and coordination, which does not show up as
+commits. If any of those commits were made on behalf of another team member,
+the team should say so explicitly at the viva, because the git history is what
+the evaluators will see.
