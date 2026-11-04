@@ -77,12 +77,12 @@ commit.” This is reported explicitly rather than silently rewriting history.
 
 | Requirement | Status |
 |---|---|
-| Four required documentation files committed | Pending final commit |
+| Four required documentation files committed | Complete; tracked in git |
 | Typed report fits two handwritten pages | Draft reduced to 646 words; hand-copy required |
 | Report numbers match committed logs | Verified against `crashlogs/` and `measurements/` |
-| Three drills per member | Team must record names and timings in `VIVA_DRILLS.md` |
+| Three drills per member | Pending team records and timings |
 | Fresh-clone verification output saved | Not run in this environment; save raw output before submission |
-| `package.sh` archive contents checked | Pending toolchain/staff decision |
+| `package.sh` archive contents checked | Complete locally; evidence excluded pending staff decision |
 
 The required clean-build, QEMU, crash-harness, and fresh-clone verification
 could not be executed here because `make`, the RISC-V toolchain, and QEMU are
