@@ -91,3 +91,15 @@ no expiry, one global lock, a 32-bit fingerprint collision probability,
 1024-byte payloads, only two operations, group-commit durability timing,
 result-only records, the atomic-sector assumption, and no coordination with
 ordinary `write()`.
+
+## Parameter audit
+
+All team-specific values are centralized in `kernel/effect.h`: table capacity
+comes from `EFFECT_NBLOCKS`, the payload bound from `EFFECT_MAXN`, and all
+operation/error results from the `EFFECT_*` constants. The effect test's cost
+sizes are derived from `EFFECT_MAXN`, while the full-table test stops only at
+`EFFECT_EFULL`; therefore changing `EFFECT_NBLOCKS` to 2 changes capacity
+without requiring a test-code edit. The audit was completed against the
+available guide material and repository implementation; a complete
+page-by-page check of guide pages not present in the workspace still requires
+the team's full guide copy.

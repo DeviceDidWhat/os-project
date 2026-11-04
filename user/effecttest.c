@@ -201,7 +201,8 @@ main(int argc, char *argv[])
   }
 
   if (strcmp(argv[1], "cost") == 0) { // disk writes per call (W(k) = 2k + 2)
-    static int sizes[] = {1, 64, 256, 512, 1024};
+    static int sizes[] = {1, EFFECT_MAXN / 16, EFFECT_MAXN / 4,
+                          EFFECT_MAXN / 2, EFFECT_MAXN};
     char pname[] = "costp0", ename[] = "coste0";
     int i, n, w0, plain, eff, rep, fd;
 
@@ -244,20 +245,20 @@ main(int argc, char *argv[])
     eff = writes() - w0;
     printf("COSTEXIST n=1 plain=%d effect=%d\n", plain, eff);
 
-    // A 1024-byte append that starts mid-block spans two data blocks and
+    // A maximum-payload append that starts mid-block spans two data blocks and
     // allocates one: k = 4 and 5.
     fd = open("costy1", O_CREATE | O_RDWR);
     write(fd, payload, 1);
     w0 = writes();
-    write(fd, payload, 1024);
+    write(fd, payload, EFFECT_MAXN);
     plain = writes() - w0;
     close(fd);
     touch("costy2");
     effect(KEY + 7002, EFFECT_APPEND, "costy2", payload, 1);
     w0 = writes();
-    effect(KEY + 7003, EFFECT_APPEND, "costy2", payload, 1024);
+    effect(KEY + 7003, EFFECT_APPEND, "costy2", payload, EFFECT_MAXN);
     eff = writes() - w0;
-    printf("COSTSPAN n=1024 plain=%d effect=%d\n", plain, eff);
+    printf("COSTSPAN n=%d plain=%d effect=%d\n", EFFECT_MAXN, plain, eff);
     exit(0);
   }
 
