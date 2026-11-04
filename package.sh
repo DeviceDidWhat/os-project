@@ -34,8 +34,8 @@ include_path() {
   cp "$path" "$stage/$path"
 }
 
-git diff --name-only "$baseline" HEAD
-git diff --name-only "$baseline" HEAD | while IFS= read -r path; do
+git diff --name-only "$baseline"
+git diff --name-only "$baseline" | while IFS= read -r path; do
   include_path "$path"
 done
 
@@ -53,7 +53,27 @@ if [ ! -d "$stage" ] || [ -z "$(find "$stage" -type f -print -quit)" ]; then
 fi
 
 rm -f "$out"
-(cd "$stage" && zip -q -r "$root/$out" .)
+if command -v zip >/dev/null 2>&1; then
+  (cd "$stage" && zip -q -r "$root/$out" .)
+elif command -v python >/dev/null 2>&1; then
+  python - "$stage" "$root/$out" <<'PY'
+import os
+import sys
+import zipfile
+
+source, target = sys.argv[1:3]
+with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
+    for directory, _, filenames in os.walk(source):
+        for filename in filenames:
+            path = os.path.join(directory, filename)
+            archive.write(path, os.path.relpath(path, source))
+PY
+elif command -v tar >/dev/null 2>&1; then
+  (cd "$stage" && tar -a -cf "$root/$out" .)
+else
+  echo "package.sh: neither zip nor tar is available" >&2
+  exit 1
+fi
 echo "Created $out from baseline $baseline"
 if [ "${INCLUDE_EVIDENCE:-0}" = 1 ]; then
   echo "Evidence logs included."

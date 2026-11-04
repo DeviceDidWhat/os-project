@@ -73,6 +73,17 @@ commit (`0968758`, roughly 9,500 inserted lines), so the team should confirm
 with staff whether evidence-generation commits count as a “giant final
 commit.” This is reported explicitly rather than silently rewriting history.
 
+## Completion checklist
+
+| Requirement | Status |
+|---|---|
+| Four required documentation files committed | Pending final commit |
+| Typed report fits two handwritten pages | Draft reduced to 646 words; hand-copy required |
+| Report numbers match committed logs | Verified against `crashlogs/` and `measurements/` |
+| Three drills per member | Team must record names and timings in `VIVA_DRILLS.md` |
+| Fresh-clone verification output saved | Not run in this environment; save raw output before submission |
+| `package.sh` archive contents checked | Pending toolchain/staff decision |
+
 The required clean-build, QEMU, crash-harness, and fresh-clone verification
-could not be executed in this environment because `make`, the RISC-V
-toolchain, and QEMU are unavailable.
+could not be executed here because `make`, the RISC-V toolchain, and QEMU are
+unavailable. No unrun test is presented as passed.
