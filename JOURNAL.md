@@ -78,3 +78,40 @@ one page, or above what one log transaction can hold, would have shown up as a
 kernel panic ("too big a transaction") during a hidden test. Two
 `_Static_assert`s in `kernel/effect.c` now reject such a value at build time
 (`1024` and `4096` build, `8192` does not).
+
+## A full disk became a permanent zero-byte "success" (review of 2026-11-05)
+
+With no free block, `writei` writes nothing and returns 0, not an error.
+`do_append` passed that 0 on, `sys_effect` saw `res >= 0` and recorded the
+key, and from then on the key answered 0 forever: after space was freed the
+retry still appended nothing (`NOSPACE ... full=0 retry=0 replay=0 count=0`
+on the old kernel). The effect happened zero times, which is the
+failure the project exists to prevent, reached through a path no test covered.
+`do_append` now returns `EFFECT_EINVAL` when `n > 0` and nothing was written,
+so the failure is not recorded; the same run gives `full=-1 retry=1 replay=1
+count=1` (`testlogs/nospace.log`). A write that stops part-way is still
+recorded with its partial count (`LIMITATIONS.md`, item 16). Lesson: "result
+>= 0" is not the same as "something happened"; test the failure a callee
+reports as success.
+
+## A new table size could run on an old disk image (review of 2026-11-05)
+
+The `mkfs/mkfs` rule in the Makefile did not list `kernel/effect.h`, so after
+changing `EFFECT_NBLOCKS` a plain `make` rebuilt the kernel but kept the old
+`mkfs`, and `fs.img` kept the old layout. `fsinit` only checked that the table
+was not missing, so a 2-block kernel booted on a 1-block image and its probes
+ran into the first data block: a lookup could read file bytes as table
+entries and an insert could overwrite them. Every document said to run
+`make clean` first, which is why this never showed, but a grader changing one
+constant may not. The Makefile rule now depends on `effect.h` (a plain `make`
+prints `effect blocks 2`), and `effectinit` panics with "fs.img table size !=
+EFFECT_NBLOCKS (rebuild fs.img)" if the two ever disagree. Lesson: a rule
+written in a README is not a check; make the build and the boot enforce it.
+
+## `crashdemo arm N` could leave the crash armed (review of 2026-11-05)
+
+`crashdemo arm N` armed `crashat(N)` and never disarmed it. If N was past the
+last tick of its one write, the program exited normally and the counter kept
+running, so the kernel panicked later in some unrelated file operation. It now
+calls `crashat(0)` after the write and says that no crash happened, as
+`effecttest crash` always did.

@@ -32,7 +32,12 @@ main(int argc, char *argv[])
     exit(1);
   }
 
-  if (!armed) {
+  if (armed) {
+    // N was past the last tick of this write. Disarm, or the counter keeps
+    // running and panics the kernel during some later, unrelated file op.
+    crashat(0);
+    printf("crashdemo: no crash (N is past the last tick)\n");
+  } else {
     after = crashat(0);
     printf("disk writes for 6-byte write: %d\n", after - before);
   }

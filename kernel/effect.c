@@ -30,6 +30,7 @@ extern struct superblock sb; // defined in fs.c; gives effectstart
 // ONE log transaction, which may dirty at most MAXOPBLOCKS distinct blocks:
 // a payload that starts mid-block touches (MAXN-1)/BSIZE + 2 data blocks, plus
 // the bitmap, an indirect block, the inode and the effect-table block.
+_Static_assert(EFFECT_NBLOCKS >= 1, "EFFECT_NBLOCKS: the table needs a block");
 _Static_assert(EFFECT_MAXN <= PGSIZE, "EFFECT_MAXN must fit in one kalloc page");
 _Static_assert((EFFECT_MAXN - 1) / BSIZE + 2 + 4 <= MAXOPBLOCKS,
                "EFFECT_MAXN: one effect would exceed MAXOPBLOCKS blocks");
@@ -46,6 +47,11 @@ effectinit(void)
   initsleeplock(&effectlock, "effect");
   if (sizeof(struct effent) != 16)
     panic("effectinit: struct effent must be 16 bytes");
+  // The kernel probes EFFECT_NBLOCKS blocks; mkfs reserved sb.neffect. If
+  // they differ (effect.h changed without rebuilding fs.img) a lookup would
+  // read, and an insert would overwrite, file data past the table.
+  if (sb.neffect != EFFECT_NBLOCKS)
+    panic("effectinit: fs.img table size != EFFECT_NBLOCKS (rebuild fs.img)");
 }
 
 // Take/release the lock around lookup + work + insert. `key` is unused with a
@@ -178,6 +184,11 @@ do_append(char *path, char *kbuf, int n)
   // 0 = the source address is a kernel address (kbuf), not a user one.
   written = writei(ip, 0, (uint64)kbuf, ip->size, n);
   iunlockput(ip);
+  // Disk full before the first byte: the file is unchanged, so this is a
+  // failure (not recorded; a retry may succeed later), not a 0-byte success.
+  // A short write (0 < written < n) did change the file and is the result.
+  if (written == 0 && n > 0)
+    return EFFECT_EINVAL;
   return written;
 }
 

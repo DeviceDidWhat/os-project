@@ -1,0 +1,9 @@
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: starting sh
+$ effecttest mix
+MIX size=36 expected=36 noise=20480 expected=20480 replays_ok=1 size_after=36
+$ 

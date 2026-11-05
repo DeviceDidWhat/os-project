@@ -10,10 +10,12 @@
 //   effecttest probes [seed]      slots examined per absent-key lookup vs load
 //                                 (needs the kernel built with EFFECT_PROBE_LOG=1)
 //   effecttest timing             ticks for 50 writes / 50 effects / replays
+//   effecttest nospace            APPEND with the disk full fails and is not
+//                                 recorded; the same key succeeds once space is freed
 // The harness greps the NOCRASH / REPLAY lines, so keep their wording.
 //
-// The full and edges tests consume effect-table slots, so run each on a fresh
-// disk image (copy fs.img between tests).
+// The full and edges tests consume effect-table slots and nospace fills the
+// disk, so run each on a fresh disk image (copy fs.img between tests).
 #include "kernel/types.h"
 #include "kernel/stat.h"
 #include "kernel/fcntl.h"
@@ -94,7 +96,7 @@ main(int argc, char *argv[])
   int r;
 
   if (argc < 2) {
-    printf("usage: effecttest crash N [create] | replay [create] | race | mix | cost | probes [seed] | timing | bigkey | conflict | full | create | edges\n");
+    printf("usage: effecttest crash N [create] | replay [create] | race | mix | cost | probes [seed] | timing | bigkey | conflict | full | create | edges | nospace\n");
     exit(1);
   }
 
@@ -167,6 +169,44 @@ main(int argc, char *argv[])
     printf("EDGES bad-path=%d\n", r);
     r = effect(6, EFFECT_APPEND, "/", "E", 1);
     printf("EDGES directory=%d\n", r);
+    // A failure changes nothing and is not recorded, so the same key can
+    // succeed later: append to a missing file, create the file, retry.
+    r = effect(7, EFFECT_APPEND, "edges2.txt", "E", 1);
+    touch("edges2.txt");
+    r2 = effect(7, EFFECT_APPEND, "edges2.txt", "E", 1);
+    printf("EDGES fail-then-succeed=%d,%d count=%d\n", r, r2, count("edges2.txt", "E"));
+    // Key 0 was an APPEND above; the same key with another op is a conflict.
+    r = effect(0, EFFECT_CREATE, "edges.txt", 0, 0);
+    printf("EDGES op-changed=%d\n", r);
+    exit(0);
+  }
+
+  if (strcmp(argv[1], "nospace") == 0) { // APPEND when the disk is full
+    static char fill[BSIZE];
+    char name[] = "fill0";
+    int fd, i, before, blocks = 0, full, retry, replay;
+
+    touch("nospace.txt"); // made first: its directory entry needs no new block later
+    memset(fill, 'f', sizeof fill);
+    for (i = 0; i < 9; i++) { // a file holds at most MAXFILE blocks: use several
+      name[4] = '0' + i;
+      if ((fd = open(name, O_CREATE | O_RDWR)) < 0)
+        break;
+      before = blocks;
+      while (write(fd, fill, sizeof fill) == sizeof fill)
+        blocks++;
+      close(fd);
+      if (blocks == before) // not one more block fitted: the disk is full
+        break;
+    }
+    // No free block: writei writes 0 bytes. That must be a failure, and it
+    // must not be recorded, or the key would answer 0 forever.
+    full = effect(0x5AFEULL, EFFECT_APPEND, "nospace.txt", "Z", 1);
+    unlink("fill0"); // free some blocks
+    retry = effect(0x5AFEULL, EFFECT_APPEND, "nospace.txt", "Z", 1);
+    replay = effect(0x5AFEULL, EFFECT_APPEND, "nospace.txt", "Z", 1);
+    printf("NOSPACE filled=%d full=%d retry=%d replay=%d count=%d\n", blocks,
+           full, retry, replay, count("nospace.txt", "Z"));
     exit(0);
   }
 
@@ -387,6 +427,6 @@ main(int argc, char *argv[])
     exit(0);
   }
 
-  printf("usage: effecttest crash N [create] | replay [create] | race | mix | cost | probes [seed] | timing | bigkey | conflict | full | create | edges\n");
+  printf("usage: effecttest crash N [create] | replay [create] | race | mix | cost | probes [seed] | timing | bigkey | conflict | full | create | edges | nospace\n");
   exit(1);
 }
