@@ -131,11 +131,23 @@ built with EFFECT_PROBE_LOG=1: "tools/measure.sh buildprobe") and usertests
 crashlogs/; no number in a graph is typed in by hand. The measured numbers
 next to the theory are in measurements/README.md.
 
-VERIFICATION AND HAND-IN (effect project)
+"tools/measure.sh tests" records the functional tests in testlogs/, one raw
+QEMU log each, every test on a fresh copy of fs.img: effecttest bigkey,
+conflict, full, create, edges and nospace on one CPU, and mix with -smp 3
+(effects from three processes while a fourth does ordinary writes). nospace
+fills the disk first: an APPEND that cannot get a block must fail without
+being recorded, so the same key succeeds once space is freed.
 
-FINAL_VERIFICATION.md records the from-scratch checks (every effecttest
-result, the race test, usertests -q and both crash sweeps) and lists the open
-items; PACKAGING.md says how to repeat them. package.sh builds
-the submission zip (see PACKAGING.md). REPORT.md, FIGURES.md, LIMITATIONS.md,
-PARAMETER_AUDIT.md, VIVA_DRILLS.md and CONTRIBUTIONS.md are the hand-in
-documents. Parameters live in kernel/effect.h only.
+tools/crash_table.py builds the per-crash-point results table (APPEND and
+CREATE, one row per crash point) from crashlogs/append and crashlogs/create;
+make_graphs.sh saves it as crashlogs/crash_table.md, so the table copied into
+the report is never typed in by hand.
+
+HAND-IN DOCUMENTS (effect project)
+
+The report itself is handwritten and handed in on paper; its table of crash
+points is crashlogs/crash_table.md. LIMITATIONS.md lists what the design
+does not handle, JOURNAL.md is the design journal (what failed and why)
+and CONTRIBUTIONS.md says who did what. To repeat the checks from a
+clean tree: make clean, make fs.img, both crash sweeps, tools/measure.sh
+tests, and usertests -q. Parameters live in kernel/effect.h only.

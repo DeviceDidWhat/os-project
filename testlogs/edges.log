@@ -10,4 +10,6 @@ EDGES large-n=-1
 EDGES bad-buf=-1
 EDGES bad-path=-1
 EDGES directory=-1
-$ qemu-system-riscv64: terminating on signal 15 from pid 12280 (timeout)
+EDGES fail-then-succeed=-1,1 count=1
+EDGES op-changed=-3
+$ 

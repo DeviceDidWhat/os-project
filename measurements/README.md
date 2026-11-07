@@ -107,14 +107,15 @@ speed only: every probe is a buffer-cache lookup, never a disk write.
 distinct keys, and 5000 replays (100 passes over the same 50 keys), timed with
 `uptime()`.
 
-    TIME ops=50 plain=4 effect=6 replay=12   (ticks)
+    TIME ops=50 plain=2 effect=3 replay=10   (ticks)
 
 One tick is a timer interrupt, so this is a **coarse** measurement: repeated
-runs gave `plain` 1-4, `effect` 3-7, `replay` 11-12 ticks, depending on what else
-the host was doing. What it supports: an effect costs a little more than a plain
-write (two extra disk writes each), and a replay is far cheaper than either
-(5000 replays took about twice as long as 50 effects, i.e. roughly 50 times
-less per call), because it writes nothing. It
+runs (two machines) gave `plain` 1-4, `effect` 3-7, `replay` 10-12 ticks,
+depending on what else the host was doing. What it supports: an effect costs a
+little more than a plain write (two extra disk writes each), and a replay is
+far cheaper than either (5000 replays took two to three times as long as 50
+effects, i.e. roughly 30 to 50 times less per call), because it writes
+nothing. It
 does not support a precise ratio. Use the disk-write counts above for exact
 comparisons.
 
@@ -131,6 +132,24 @@ Drawn from `../crashlogs/append/` and `../crashlogs/append_split/` (the "copies
 of the payload after crash, reboot and replay" in each `boot2_N.log`): the real
 design gives exactly one copy at all 16 points; the split-transaction control
 gives two copies at points 9-15 and passes 11 of 18.
+
+## 6. Functional tests — `../testlogs/`
+
+`tools/measure.sh tests` boots a fresh copy of `fs.img` for each test and keeps
+the raw console log in `../testlogs/<name>.log` (one CPU; `mix` uses `-smp 3`):
+
+    BIGKEY a=1 b=1 count=2
+    CONFLICT first=3 second=-3 A=1 B=0
+    FULL after 64 entries: r=-2 size 64->64 replay=1
+    CREATE first=0 replay=0 newkey-same-name=-1
+    EDGES ... fail-then-succeed=-1,1 count=1 / op-changed=-3
+    NOSPACE filled=860 full=-1 retry=1 replay=1 count=1
+    MIX size=36 expected=36 noise=20480 expected=20480 replays_ok=1 size_after=36
+
+`nospace` fills the disk (860 one-block writes on this image), so an APPEND
+cannot get a block: it must fail without being recorded, and the same key must
+succeed once a file is deleted. `mix` runs effects from three processes while
+a fourth does 40 ordinary 512-byte writes through the same log.
 
 ## Limits of these measurements
 

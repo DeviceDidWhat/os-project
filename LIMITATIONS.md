@@ -48,3 +48,9 @@ each matters.
     even if the file has since been deleted or changed. That is what makes it
     free (0 disk writes), and what makes it safe to retry, but it also means
     the table cannot tell a caller that the effect has since been undone.
+16. **A short append is recorded as it happened:** if the disk fills part-way
+    through an APPEND, the bytes that fitted stay in the file and that partial
+    count is the stored result (a replay returns it). xv6's log cannot roll a
+    transaction back, so the effect is exactly-once but not all-or-nothing.
+    Only an append that could not write a single byte fails with `-1` and is
+    not recorded, so the same key can succeed later (`effecttest nospace`).

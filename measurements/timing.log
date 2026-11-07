@@ -3,5 +3,5 @@ xv6 kernel is booting
 
 init: starting sh
 $ effecttest timing
-TIME ops=50 plain=4 effect=6 replay=12 (ticks; replay is 100 x 50 calls)
+TIME ops=50 plain=2 effect=3 replay=10 (ticks; replay is 100 x 50 calls)
 $ 
